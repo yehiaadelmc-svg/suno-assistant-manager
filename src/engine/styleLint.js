@@ -1,6 +1,6 @@
 // Style Box analyzer — implements the guide's Style Box rules for Suno v6.
 // Returns metrics plus a list of findings: { level: 'error'|'warn'|'info'|'pass', id, msg:{en,ar}, fix? }
-import { LIMITS, SPECTRAL_CLAUSE, FIREWALL_EXCLUDES, KARAOKE_EXCLUDES } from './knowledge.js';
+import { LIMITS, SPECTRAL_CLAUSE, FIREWALL_EXCLUDES, KARAOKE_EXCLUDES, KARAOKE_PHRASE } from './knowledge.js';
 
 const GENRE_WORDS = [
   'pop', 'rock', 'jazz', 'soul', 'neo-soul', 'r&b', 'rnb', 'funk', 'disco', 'house', 'techno', 'trap', 'drill', 'hip-hop', 'hip hop', 'rap', 'boom bap',
@@ -183,4 +183,17 @@ export function composeSlots(slots, vocalsFirst = false) {
   if (!parts.length) return '';
   const out = parts.join('; ');
   return out.charAt(0).toUpperCase() + out.slice(1) + '.';
+}
+
+export function applyStyleFix({ style = '', exclude = '' }, fix) {
+  if (fix === 'append-spectral') return { style: appendSpectral(style), exclude };
+  if (fix === 'move-negations') return moveNegations(style, exclude);
+  if (fix === 'add-firewall') return { style, exclude: mergeExclude(exclude, FIREWALL_EXCLUDES) };
+  if (fix === 'add-karaoke') return { style, exclude: mergeExclude(exclude, KARAOKE_EXCLUDES) };
+  if (fix === 'clean-exclude') return { style, exclude: cleanExclude(exclude) };
+  if (fix === 'karaoke-phrase') {
+    const s = style.replace(/\binstrumental( version| track)?\b/gi, '').replace(/\s{2,}/g, ' ').trim();
+    return { style: s.includes('minus-one backing bed') ? s : `${KARAOKE_PHRASE}; ${s}`.replace(/;\s*$/, ''), exclude };
+  }
+  return { style, exclude };
 }

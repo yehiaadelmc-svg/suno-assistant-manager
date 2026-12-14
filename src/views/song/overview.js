@@ -1,21 +1,16 @@
-import { patchSong } from '../../store.js';
+import { patchSong, songProgress } from '../../store.js';
 import { t, L, num } from '../../i18n.js';
 import { esc, icon } from '../../ui.js';
 import { PIPELINE } from '../../engine/knowledge.js';
-import { LANGS, ROUTES, MODES, songScores, scoreRing, renderFindings, counts } from '../shared.js';
+import { LANGS, ROUTES, MODES, songScores, detectPipeline, bindStyleFixes, scoreRing, renderFindings, counts } from '../shared.js';
 
 export function render(root, song, ctx) {
   const draw = () => {
     const sc = songScores(song);
     const sCount = counts(sc.st.findings);
     const lCount = counts(sc.ly.findings);
-    const auto = {
-      prosody: song.lyrics && sc.ly.score >= 80,
-      tags: song.lyrics && !sc.ly.findings.some((f) => f.id.startsWith('tag') || f.id === 'end' || f.id === 'no-tags'),
-      style: song.style && sc.st.score >= 85,
-      route: song.settings.variety === 0 && Boolean(song.settings.model),
-      derive: song.versions.length > 0,
-    };
+    const auto = detectPipeline(song, sc);
+    const prog = songProgress(song);
     root.innerHTML = `
     <div class="overview-grid">
       <div class="stack">
@@ -61,7 +56,7 @@ export function render(root, song, ctx) {
 
       <section class="card pipeline-card" aria-labelledby="ov-pipe">
         <div class="card-head"><div><h2 id="ov-pipe">${icon('layers')}${t('Pipeline', 'خط الإنتاج')}</h2><p class="card-sub">${t('Tick steps as you go. “Detected” means the app sees it done.', 'علّم الخطوات أثناء العمل. «مكتشف» تعني أن التطبيق يراها منجزة.')}</p></div>
-          <span class="badge badge-amber">${num(Object.values(song.pipeline).filter(Boolean).length)}/10</span></div>
+          <span class="badge badge-amber">${num(prog.done)}/${num(prog.total)}</span></div>
         <ol class="pipeline">
           ${PIPELINE.map((p, i) => `<li class="${song.pipeline[p.id] ? 'done' : ''}">
             <label class="pipe-check"><input type="checkbox" data-step="${p.id}" id="ov-step-${p.id}" ${song.pipeline[p.id] ? 'checked' : ''} /><span class="pipe-box">${icon('check')}</span></label>
@@ -86,8 +81,10 @@ export function render(root, song, ctx) {
     root.querySelectorAll('[data-step]').forEach((c) => c.addEventListener('change', (e) => {
       patchSong(song.id, (s) => { s.pipeline = { ...s.pipeline, [e.target.dataset.step]: e.target.checked }; });
       e.target.closest('li').classList.toggle('done', e.target.checked);
-      root.querySelector('.pipeline-card .badge-amber').textContent = `${Object.values(song.pipeline).filter(Boolean).length}/10`;
+      const nextP = songProgress(song);
+      root.querySelector('.pipeline-card .badge-amber').textContent = `${num(nextP.done)}/${num(nextP.total)}`;
     }));
   };
+  bindStyleFixes(root, song, () => { draw(); ctx.refreshBadges(); });
   draw();
 }

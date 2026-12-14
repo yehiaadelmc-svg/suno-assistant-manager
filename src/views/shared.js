@@ -1,8 +1,8 @@
 // Shared view pieces: new-song dialog, labels, finding renderers.
 import { createSong, getState, patchSong } from '../store.js';
 import { t, L } from '../i18n.js';
-import { esc, icon, openModal, levelIcon, scoreTone } from '../ui.js';
-import { analyzeStyle } from '../engine/styleLint.js';
+import { esc, icon, openModal, levelIcon, scoreTone, toast } from '../ui.js';
+import { analyzeStyle, applyStyleFix } from '../engine/styleLint.js';
 import { analyzeLyrics } from '../engine/lyricsLint.js';
 
 export const LANGS = [
@@ -31,6 +31,27 @@ export function songScores(song) {
   const st = analyzeStyle(song.style, song.exclude, { route: song.route, voiceAttached: song.voiceAttached, instrumental: song.instrumental, karaoke: song.karaoke });
   const ly = analyzeLyrics(song.lyrics, { mode: song.mode, instrumental: song.instrumental || song.karaoke, duet: song.duet });
   return { style: song.style ? st.score : null, lyrics: song.lyrics ? ly.score : null, st, ly };
+}
+
+export function detectPipeline(song, sc = songScores(song)) {
+  return {
+    prosody: Boolean(song.lyrics && sc.ly.score >= 80),
+    tags: Boolean(song.lyrics && !sc.ly.findings.some((f) => f.id.startsWith('tag') || f.id === 'end' || f.id === 'no-tags')),
+    style: Boolean(song.style && sc.st.score >= 85),
+    route: song.settings.variety === 0 && Boolean(song.settings.model),
+    derive: song.versions.length > 0,
+  };
+}
+
+export function bindStyleFixes(container, song, onApplied) {
+  container.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-fix]');
+    if (!btn) return;
+    const next = applyStyleFix({ style: song.style, exclude: song.exclude }, btn.dataset.fix);
+    patchSong(song.id, next);
+    toast(t('Fix applied', 'تم تطبيق الإصلاح'));
+    onApplied?.(next);
+  });
 }
 
 export function scoreRing(score, small = false, label = '') {
@@ -81,7 +102,6 @@ export function openNewSongModal(prefill = {}) {
       {
         label: `${t('Create song', 'إنشاء الأغنية')}`, kind: 'btn-primary', onClick: (dlg) => {
           const q = (s) => dlg.querySelector(s);
-          const karaoke = q('#ns-kara').checked;
           const song = createSong({
             ...prefill,
             title: q('#ns-title').value.trim() || t('Untitled song', 'أغنية بلا عنوان'),
@@ -90,11 +110,9 @@ export function openNewSongModal(prefill = {}) {
             route: dlg.querySelector('input[name="ns-route"]:checked')?.value || 'general',
             voiceAttached: q('#ns-voice').checked,
             duet: q('#ns-duet').checked,
-            instrumental: q('#ns-inst').checked || karaoke,
-            karaoke,
+            instrumental: q('#ns-inst').checked,
+            karaoke: q('#ns-kara').checked,
           });
-          const goal = karaoke ? 'karaoke' : q('#ns-duet').checked ? 'duet' : q('#ns-voice').checked ? 'voice' : null;
-          if (goal) patchSong(song.id, (s) => { s.settings.goal = goal; });
           location.hash = `#/song/${song.id}/${prefill.style ? 'style' : 'overview'}`;
         },
       },

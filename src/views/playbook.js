@@ -1,3 +1,4 @@
+import { getState, update } from '../store.js';
 import { t, L, num } from '../i18n.js';
 import { esc, icon } from '../ui.js';
 import { SYMPTOMS, TOOLS, TOOL_QUESTIONS, MODELS, MASTERING_CHAIN, COSTS, PLANS } from '../engine/knowledge.js';
@@ -8,8 +9,6 @@ const TABS = [
   { id: 'models', icon: 'compass', en: 'Models & costs', ar: 'النماذج والتكلفة' },
   { id: 'mastering', icon: 'wave', en: 'Export & master', ar: 'التصدير والماستر' },
 ];
-
-const MKEY = 'sam.mastering';
 
 export function render(root, params) {
   const tab = TABS.some((x) => x.id === params.tab) ? params.tab : 'fix';
@@ -120,8 +119,7 @@ function renderModels(root) {
 }
 
 function renderMastering(root) {
-  let done = [];
-  try { done = JSON.parse(localStorage.getItem(MKEY) || '[]'); } catch { done = []; }
+  let done = Array.isArray(getState().masteringDone) ? [...getState().masteringDone] : [];
   root.innerHTML = `
   <div class="grid-2 master-grid">
     <section class="card" aria-labelledby="pb-export">
@@ -144,7 +142,7 @@ function renderMastering(root) {
       </ol>
     </section>
   </div>`;
-  const save = () => localStorage.setItem(MKEY, JSON.stringify(done));
+  const save = () => update((s) => { s.masteringDone = done; }, 'mastering');
   root.querySelectorAll('[data-i]').forEach((c) => c.addEventListener('change', (e) => {
     const i = Number(e.target.dataset.i);
     done = e.target.checked ? [...new Set([...done, i])] : done.filter((x) => x !== i);

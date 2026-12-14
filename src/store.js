@@ -6,22 +6,23 @@ const uid = (p = '') => p + Math.random().toString(36).slice(2, 8) + Date.now().
 const nowISO = () => new Date().toISOString();
 
 export function newSong(partial = {}) {
+  const karaoke = Boolean(partial.karaoke);
+  const duet = Boolean(partial.duet);
+  const voiceAttached = Boolean(partial.voiceAttached);
+  const instrumental = Boolean(partial.instrumental) || karaoke;
+  const defaultGoal = karaoke ? 'karaoke' : duet ? 'duet' : voiceAttached ? 'voice' : 'final';
+  const baseSettings = { goal: defaultGoal, family: 'polished', minutes: 3.5, divergent: false, model: 'v6', variety: 0, maxMode: false, styleInf: 80, weirdness: 25, audioInf: null, duration: '' };
   return {
     id: uid('s_'),
     title: '',
     language: 'ar-eg',
     route: 'general', // general | firewall | regional
     mode: 'standard', // standard | ballad | hiphop
-    voiceAttached: false,
-    instrumental: false,
-    karaoke: false,
-    duet: false,
     style: '',
     exclude: '',
     slots: { identity: '', pulse: '', vocal: '', players: '', arc: '', spectral: '' },
     vocalsFirst: false,
     lyrics: '',
-    settings: { goal: 'final', family: 'polished', minutes: 3.5, divergent: false, model: 'v6', variety: 0, maxMode: false, styleInf: 80, weirdness: 25, audioInf: null, duration: '' },
     versions: [],
     pipeline: {},
     notes: '',
@@ -29,6 +30,11 @@ export function newSong(partial = {}) {
     createdAt: nowISO(),
     updatedAt: nowISO(),
     ...partial,
+    voiceAttached,
+    duet,
+    karaoke,
+    instrumental,
+    settings: { ...baseSettings, ...(partial.settings || {}) },
   };
 }
 
@@ -85,6 +91,8 @@ function demoSong() {
   });
 }
 
+const LEGACY_MKEY = 'sam.mastering';
+
 function defaults() {
   return {
     version: 1,
@@ -92,9 +100,8 @@ function defaults() {
     budget: { plan: 'premier', credits: PLANS.premier.credits, downloads: PLANS.premier.downloads, cycleStart: nowISO().slice(0, 10) },
     ledger: [],
     favorites: [],
+    masteringDone: [],
     songs: [demoSong()],
-    activeSongId: null,
-    onboarded: false,
   };
 }
 
@@ -103,11 +110,21 @@ const subs = new Set();
 
 function load() {
   try {
+    let legacyMastering = null;
+    try {
+      const lm = localStorage.getItem(LEGACY_MKEY);
+      if (lm) { legacyMastering = JSON.parse(lm); localStorage.removeItem(LEGACY_MKEY); }
+    } catch { /* ignore */ }
     const raw = localStorage.getItem(KEY);
-    if (!raw) return defaults();
-    const parsed = JSON.parse(raw);
     const base = defaults();
-    return { ...base, ...parsed, settings: { ...base.settings, ...parsed.settings }, budget: { ...base.budget, ...parsed.budget } };
+    if (!raw) {
+      if (Array.isArray(legacyMastering)) base.masteringDone = legacyMastering;
+      return base;
+    }
+    const parsed = JSON.parse(raw);
+    const merged = { ...base, ...parsed, settings: { ...base.settings, ...parsed.settings }, budget: { ...base.budget, ...parsed.budget } };
+    if (!Array.isArray(parsed.masteringDone) && Array.isArray(legacyMastering)) merged.masteringDone = legacyMastering;
+    return merged;
   } catch {
     return defaults();
   }
@@ -137,7 +154,6 @@ export const getSong = (id) => state.songs.find((s) => s.id === id);
 export function createSong(partial) {
   const s = newSong(partial);
   state.songs.unshift(s);
-  state.activeSongId = s.id;
   emit('songs');
   return s;
 }
@@ -153,7 +169,6 @@ export function patchSong(id, patch, scope = 'song') {
 export function deleteSong(id) {
   state.songs = state.songs.filter((s) => s.id !== id);
   state.ledger = state.ledger.filter((l) => l.songId !== id || l.kind === 'download');
-  if (state.activeSongId === id) state.activeSongId = null;
   emit('songs');
 }
 
@@ -251,11 +266,12 @@ export function importAll(data) {
 }
 
 export function resetAll() {
+  try { localStorage.removeItem(LEGACY_MKEY); } catch { /* ignore */ }
   state = defaults();
   emit('all');
 }
 
-// Pipeline progress helper (auto-derives what can be detected, merges manual ticks)
+// Counts manually ticked steps in the 10-step production pipeline.
 export function songProgress(song) {
   const done = Object.values(song.pipeline || {}).filter(Boolean).length;
   return { done, total: 10, pct: Math.round((done / 10) * 100) };

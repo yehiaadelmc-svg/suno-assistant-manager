@@ -1,8 +1,8 @@
 import { patchSong } from '../../store.js';
 import { t, L, num } from '../../i18n.js';
 import { esc, icon, copyText, toast, openModal, debounce } from '../../ui.js';
-import { SLOTS, LIMITS, FIREWALL_EXCLUDES, KARAOKE_EXCLUDES, KARAOKE_PHRASE } from '../../engine/knowledge.js';
-import { analyzeStyle, moveNegations, appendSpectral, mergeExclude, cleanExclude, composeSlots, splitExclude } from '../../engine/styleLint.js';
+import { SLOTS, LIMITS, FIREWALL_EXCLUDES, KARAOKE_EXCLUDES } from '../../engine/knowledge.js';
+import { analyzeStyle, applyStyleFix, mergeExclude, composeSlots, splitExclude } from '../../engine/styleLint.js';
 import { renderFindings, scoreRing } from '../shared.js';
 import { openLibraryPicker } from '../libraryPicker.js';
 import { aiReady, draftStyle } from '../../ai.js';
@@ -123,15 +123,8 @@ export function render(root, song, ctx) {
   };
 
   const runFix = (fix) => {
-    if (fix === 'append-spectral') setValues(appendSpectral(styleEl.value), null);
-    if (fix === 'move-negations') { const r = moveNegations(styleEl.value, exEl.value); setValues(r.style, r.exclude); }
-    if (fix === 'add-firewall') setValues(null, mergeExclude(exEl.value, FIREWALL_EXCLUDES));
-    if (fix === 'add-karaoke') setValues(null, mergeExclude(exEl.value, KARAOKE_EXCLUDES));
-    if (fix === 'clean-exclude') setValues(null, cleanExclude(exEl.value));
-    if (fix === 'karaoke-phrase') {
-      const s = styleEl.value.replace(/\binstrumental( version| track)?\b/gi, '').replace(/\s{2,}/g, ' ').trim();
-      setValues(s.includes('minus-one backing bed') ? s : `${KARAOKE_PHRASE}; ${s}`.replace(/;\s*$/, ''), null);
-    }
+    const r = applyStyleFix({ style: styleEl.value, exclude: exEl.value }, fix);
+    setValues(r.style, r.exclude);
     toast(t('Fix applied', 'تم تطبيق الإصلاح'));
   };
 

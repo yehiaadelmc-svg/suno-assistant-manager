@@ -15,7 +15,7 @@ globalThis.localStorage = makeStorage();
 globalThis.sessionStorage = makeStorage();
 if (!globalThis.navigator) globalThis.navigator = { language: 'en-US' };
 
-const { analyzeStyle, moveNegations, appendSpectral, composeSlots } = await import('../src/engine/styleLint.js');
+const { analyzeStyle, applyStyleFix, moveNegations, appendSpectral, composeSlots } = await import('../src/engine/styleLint.js');
 const { analyzeLyrics, stripLineEndCommas, ensureEnd, stripFullTashkeel } = await import('../src/engine/lyricsLint.js');
 const { advise, nextLowLoad } = await import('../src/engine/advisor.js');
 const store = await import('../src/store.js');
@@ -83,9 +83,19 @@ test('store CRUD, take billing, and backup roundtrip preserve songs and omit API
   assert.equal(store.getSong(created.id).versions.length, 2);
   assert.equal(store.budgetSummary().spent, 20);
 
-  store.update((st) => { st.settings.aiKey = 'AIzaTestSecretKeyShouldNotExport'; }, 'settings');
+  store.update((st) => { st.settings.aiKey = 'AIzaTestSecretKeyShouldNotExport'; st.masteringDone = [0, 2, 5]; }, 'settings');
   const backup = store.exportAll();
   assert.equal(backup.settings.aiKey, '');
+  assert.deepEqual(backup.masteringDone, [0, 2, 5]);
+
+  const minusOne = store.newSong({ title: 'Karaoke Bed', karaoke: true });
+  assert.equal(minusOne.instrumental, true);
+  assert.equal(minusOne.settings.goal, 'karaoke');
+
+  const fx = applyStyleFix({ style: 'Warm ballad, no autotune', exclude: '' }, 'move-negations');
+  assert.match(fx.exclude, /autotune/);
+  const fx2 = applyStyleFix({ style: 'Egyptian ballad', exclude: '' }, 'add-firewall');
+  assert.match(fx2.exclude, /darbuka/);
 
   store.deleteVersion(created.id, vA.id);
   assert.equal(store.budgetSummary().spent, 0);
