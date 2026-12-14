@@ -40,6 +40,13 @@ Built around the **Suno AI Song Creation Algorithm** specification and an embedd
 
 ---
 
+## Live Website & Mobile Install (PWA)
+
+- **Live App**: https://yehiaadelmc-svg.github.io/suno-assistant-manager/
+- **Install as an App**: Open the live link in Safari (iOS) or Chrome (Android / Desktop) and choose **Add to Home Screen** / **Install App** for a standalone studio window.
+
+---
+
 ## Development
 
 ```bash
@@ -47,9 +54,10 @@ npm install
 npm run dev
 ```
 
-Build the production bundle:
+Run unit tests and build the production bundle:
 
 ```bash
+npm test
 npm run build
 npm run preview
 ```
@@ -64,4 +72,4 @@ python3 scripts/parse_prompts.py
 
 ## Privacy & API Key Note
 
-All songs, takes, favorites, and credit ledger entries stay in your browser's `localStorage`. If you enable the optional Gemini AI copilot in **Settings**, your Gemini API key is stored locally in your browser, sent directly to `generativelanguage.googleapis.com`, and excluded from exported JSON backups.
+All songs, takes, favorites, mastering progress, and credit ledger entries stay in your browser's `localStorage`. If you enable the optional Gemini AI copilot in **Settings**, your Gemini API key defaults to tab-scoped `sessionStorage` (or separate `localStorage` only when you enable **Remember key on this device**), is sent directly to `generativelanguage.googleapis.com`, and is never included in exported JSON backups.
