@@ -2,9 +2,10 @@ import './styles/index.css';
 import './styles/components.css';
 import './styles/views.css';
 import { getState, update, subscribe } from './store.js';
-import { setLang, lang, locale, t, onLang } from './i18n.js';
+import { setLang, lang, locale, t, onLang, num } from './i18n.js';
 import { icon, logo, esc } from './ui.js';
 import { nextLowLoad } from './engine/advisor.js';
+import { openCommandPalette } from './views/commandPalette.js';
 
 const views = {
   home: () => import('./views/home.js'),
@@ -26,8 +27,10 @@ const NAV = [
 ];
 
 const app = document.getElementById('app');
-let cleanup = null;
+let controller = null;
 let renderToken = 0;
+let shellMounted = false;
+let preloaded = false;
 
 function parseRoute() {
   const hash = location.hash.replace(/^#\/?/, '');
@@ -49,11 +52,16 @@ function windowBadge() {
 
 function shell(active) {
   const s = getState();
+  const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || '');
+  const shortcut = isMac ? '⌘K' : 'Ctrl K';
   return `
   <aside class="sidebar" aria-label="${t('Main navigation', 'التنقل الرئيسي')}">
     <a class="brand" href="#/" id="brand-link">${logo()}<span class="brand-text"><strong>Suno Assistant</strong><em>Manager</em></span></a>
+    <button class="quick-jump-btn" id="quick-jump" type="button" aria-label="${t('Quick jump', 'انتقال سريع')}">
+      ${icon('search')}<span>${t('Quick jump…', 'انتقال سريع…')}</span><kbd class="kbd">${shortcut}</kbd>
+    </button>
     <nav class="nav">
-      ${NAV.map((n) => `<a href="${n.href}" id="nav-${n.id}" class="nav-item ${active === n.id || (active === 'song' && n.id === 'songs') ? 'active' : ''}">${icon(n.icon)}<span>${t(n.en, n.ar)}</span>${n.id === 'songs' ? `<b class="nav-count">${s.songs.length}</b>` : ''}</a>`).join('')}
+      ${NAV.map((n) => `<a href="${n.href}" id="nav-${n.id}" data-nav="${n.id}" class="nav-item ${active === n.id || (active === 'song' && n.id === 'songs') ? 'active' : ''}">${icon(n.icon)}<span>${t(n.en, n.ar)}</span>${n.id === 'songs' ? `<b class="nav-count">${num(s.songs.length)}</b>` : ''}</a>`).join('')}
     </nav>
     <div class="sidebar-foot">
       <a class="window-pill" href="#/credits" id="window-pill" title="${t('Render finals 06:00–11:00 UTC (09:00–14:00 Kuwait)', 'ولّد النسخ النهائية بين 06:00–11:00 UTC (09:00–14:00 بتوقيت الكويت)')}">${windowBadge()}</a>
@@ -63,34 +71,90 @@ function shell(active) {
   <header class="mobilebar">
     <a class="brand" href="#/" id="brand-link-m">${logo('lg-m')}<span class="brand-text"><strong>Suno Assistant</strong><em>Manager</em></span></a>
     <div class="mobilebar-actions">
+      <button class="mb-btn" id="quick-jump-m" type="button" aria-label="${t('Quick jump', 'انتقال سريع')}" title="${t('Quick jump', 'انتقال سريع')}">${icon('search')}</button>
       <button class="mb-btn" id="lang-toggle-m" type="button" aria-label="${t('Switch language', 'تغيير اللغة')}" title="${t('Switch language', 'تغيير اللغة')}">${icon('globe')}<span>${lang() === 'ar' ? 'EN' : 'ع'}</span></button>
       <a class="mb-btn ${active === 'settings' ? 'active' : ''}" href="#/settings" id="settings-link-m" aria-label="${t('Settings', 'الإعدادات')}" title="${t('Settings', 'الإعدادات')}">${icon('settings')}</a>
     </div>
   </header>
   <main class="main" id="main" tabindex="-1"><div class="view-loading"><span class="spinner"></span></div></main>
   <nav class="tabbar" aria-label="${t('Quick navigation', 'تنقل سريع')}">
-    ${NAV.slice(0, 5).map((n) => `<a href="${n.href}" id="tab-${n.id}" class="tab-item ${active === n.id || (active === 'song' && n.id === 'songs') ? 'active' : ''}">${icon(n.icon)}<span>${t(n.shortEn, n.shortAr)}</span></a>`).join('')}
+    ${NAV.slice(0, 5).map((n) => `<a href="${n.href}" id="tab-${n.id}" data-nav="${n.id}" class="tab-item ${active === n.id || (active === 'song' && n.id === 'songs') ? 'active' : ''}">${icon(n.icon)}<span>${t(n.shortEn, n.shortAr)}</span></a>`).join('')}
   </nav>`;
 }
 
-async function render() {
-  const token = ++renderToken;
-  const { name, params } = parseRoute();
-  if (cleanup) { try { cleanup(); } catch { /* ignore */ } cleanup = null; }
-  app.innerHTML = shell(name);
+function mountShell(active) {
+  app.innerHTML = shell(active);
+  shellMounted = true;
   const toggleLang = () => {
     update((st) => { st.settings.lang = lang() === 'ar' ? 'en' : 'ar'; }, 'settings');
     setLang(getState().settings.lang);
   };
-  document.getElementById('lang-toggle').addEventListener('click', toggleLang);
-  document.getElementById('lang-toggle-m').addEventListener('click', toggleLang);
+  document.getElementById('lang-toggle')?.addEventListener('click', toggleLang);
+  document.getElementById('lang-toggle-m')?.addEventListener('click', toggleLang);
+  document.getElementById('quick-jump')?.addEventListener('click', openCommandPalette);
+  document.getElementById('quick-jump-m')?.addEventListener('click', openCommandPalette);
+}
+
+function syncShellNav(active) {
+  app.querySelectorAll('[data-nav]').forEach((el) => {
+    const id = el.dataset.nav;
+    el.classList.toggle('active', active === id || (active === 'song' && id === 'songs'));
+  });
+  document.getElementById('settings-link-m')?.classList.toggle('active', active === 'settings');
+  const countEl = document.querySelector('#nav-songs .nav-count');
+  if (countEl) countEl.textContent = num(getState().songs.length);
+}
+
+function teardownController() {
+  if (!controller) return;
+  try {
+    if (typeof controller === 'function') controller();
+    else if (typeof controller.cleanup === 'function') controller.cleanup();
+  } catch { /* ignore */ }
+  controller = null;
+}
+
+function schedulePreload() {
+  if (preloaded) return;
+  preloaded = true;
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 650));
+  idle(() => {
+    Object.values(views).forEach((load) => {
+      load().then((m) => m.preloadSongTabs?.()).catch(() => {});
+    });
+  });
+}
+
+async function render({ forceShell = false, scrollTop = false } = {}) {
+  const { name, params } = parseRoute();
+
+  if (!shellMounted || forceShell) {
+    teardownController();
+    mountShell(name);
+  } else {
+    syncShellNav(name);
+    // Zero-reload in-place sub-tab transitions when staying inside the same Song or Playbook
+    if (name === 'song' && controller?.kind === 'song' && controller.songId === params.id) {
+      controller.setTab(params.tab);
+      return;
+    }
+    if (name === 'playbook' && controller?.kind === 'playbook') {
+      controller.setTab(params.tab, params);
+      return;
+    }
+    teardownController();
+  }
+
+  if (scrollTop) window.scrollTo({ top: 0 });
+
+  const token = ++renderToken;
   const main = document.getElementById('main');
   try {
     const mod = await views[name]();
     if (token !== renderToken) return;
     main.innerHTML = '';
     const c = mod.render(main, params);
-    cleanup = typeof c === 'function' ? c : null;
+    controller = c || null;
     const tabs = main.querySelector('.tabs');
     const act = tabs?.querySelector('.tab.active');
     if (tabs && act && tabs.scrollWidth > tabs.clientWidth) {
@@ -101,9 +165,10 @@ async function render() {
     main.classList.remove('enter');
     void main.offsetWidth;
     main.classList.add('enter');
+    schedulePreload();
   } catch (err) {
     console.error(err);
-    main.innerHTML = `<div class="empty"><h1>${t('Something went wrong', 'حدث خطأ')}</h1><p class="muted">${esc(err.message)}</p><a class="btn btn-primary" href="#/">${t('Back to desk', 'العودة للمكتب')}</a></div>`;
+    main.innerHTML = `<div class="empty"><h1>${t('Something went wrong', 'حدث خطأ')}</h1><p class="muted">${esc(err.message)}</p><a class="btn btn-primary" href="#/" id="err-back-desk">${t('Back to desk', 'العودة للمكتب')}</a></div>`;
   }
 }
 
@@ -117,15 +182,22 @@ function updateTitle() {
   document.title = `${nav ? t(nav.en, nav.ar) + ' · ' : ''}Suno Assistant Manager`;
 }
 
+window.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    openCommandPalette();
+  }
+});
+
 setLang(getState().settings.lang);
-onLang(() => { render(); updateTitle(); });
-window.addEventListener('hashchange', () => { render(); updateTitle(); window.scrollTo({ top: 0 }); });
+onLang(() => { render({ forceShell: true }); updateTitle(); });
+window.addEventListener('hashchange', () => { render({ scrollTop: true }); updateTitle(); });
 subscribe((_, scope) => {
   if (scope === 'songs' || scope === 'all') {
     const c = document.querySelector('#nav-songs .nav-count');
-    if (c) c.textContent = getState().songs.length;
+    if (c) c.textContent = num(getState().songs.length);
   }
-  if (scope === 'all') render();
+  if (scope === 'all') render({ forceShell: true });
 });
 setInterval(() => { const p = document.getElementById('window-pill'); if (p) p.innerHTML = windowBadge(); }, 60000);
 

@@ -11,20 +11,45 @@ const TABS = [
 ];
 
 export function render(root, params) {
-  const tab = TABS.some((x) => x.id === params.tab) ? params.tab : 'fix';
+  const initialTab = TABS.some((x) => x.id === params.tab) ? params.tab : 'fix';
   root.innerHTML = `
   <section class="view playbook">
     <header class="page-head">
       <div><p class="eyebrow">${t('Version-improvement playbook', 'دليل تحسين النسخ')}</p><h1>${t('Playbook', 'دليل الإصلاح')}</h1>
         <p class="lede">${t('Diagnose before you spend. Each symptom maps to the first algorithmic move from the guide — change one variable per pass.', 'شخّص قبل أن تصرف. كل عرض يقابله أول تحرك خوارزمي من الدليل — غيّر متغيراً واحداً في كل تمريرة.')}</p></div>
     </header>
-    <nav class="tabs" aria-label="${t('Playbook sections', 'أقسام الدليل')}">
-      ${TABS.map((x) => `<a class="tab ${x.id === tab ? 'active' : ''}" href="#/playbook/${x.id}" id="pb-tab-${x.id}">${icon(x.icon)}<span>${t(x.en, x.ar)}</span></a>`).join('')}
+    <nav class="tabs" id="pb-tabs" aria-label="${t('Playbook sections', 'أقسام الدليل')}">
+      ${TABS.map((x) => `<a class="tab ${x.id === initialTab ? 'active' : ''}" href="#/playbook/${x.id}" id="pb-tab-${x.id}" data-tab-id="${x.id}">${icon(x.icon)}<span>${t(x.en, x.ar)}</span></a>`).join('')}
     </nav>
     <div id="pb-body"></div>
   </section>`;
+
   const body = root.querySelector('#pb-body');
-  ({ fix: renderFix, tools: renderTools, models: renderModels, mastering: renderMastering })[tab](body, params);
+  const navEl = root.querySelector('#pb-tabs');
+  let currentKey = '';
+
+  const setTab = (rawTab, nextParams = {}, animate = true) => {
+    const tab = TABS.some((x) => x.id === rawTab) ? rawTab : 'fix';
+    const key = `${tab}:${nextParams.s || ''}`;
+    if (key === currentKey) return;
+    currentKey = key;
+    navEl.querySelectorAll('.tab').forEach((a) => a.classList.toggle('active', a.dataset.tabId === tab));
+    const act = navEl.querySelector('.tab.active');
+    if (act && navEl.scrollWidth > navEl.clientWidth) {
+      const tr = navEl.getBoundingClientRect();
+      const ar = act.getBoundingClientRect();
+      navEl.scrollBy({ left: ar.left + ar.width / 2 - (tr.left + tr.width / 2), behavior: animate ? 'smooth' : 'auto' });
+    }
+    ({ fix: renderFix, tools: renderTools, models: renderModels, mastering: renderMastering })[tab](body, nextParams);
+    if (animate) {
+      body.classList.remove('tab-panel-enter');
+      void body.offsetWidth;
+      body.classList.add('tab-panel-enter');
+    }
+  };
+
+  setTab(initialTab, params, false);
+  return { kind: 'playbook', setTab: (nextTab, nextParams) => setTab(nextTab, nextParams, true), cleanup: () => {} };
 }
 
 function renderFix(root, params) {

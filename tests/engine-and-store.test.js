@@ -18,6 +18,11 @@ if (!globalThis.navigator) globalThis.navigator = { language: 'en-US' };
 const { analyzeStyle, applyStyleFix, moveNegations, appendSpectral, composeSlots } = await import('../src/engine/styleLint.js');
 const { analyzeLyrics, stripLineEndCommas, ensureEnd, stripFullTashkeel } = await import('../src/engine/lyricsLint.js');
 const { advise, nextLowLoad, lintSettings } = await import('../src/engine/advisor.js');
+const {
+  GENRE_PRESETS, GUITAR_KINDS, GUITAR_STYLES, STRING_SECTIONS, STRING_STYLES,
+  buildGuitarClause, buildStringsClause, checkPaletteCollision, applyPaletteToSong,
+  injectInstrumentClause, paletteSectionTags, LIBRARY_SONIC_FILTERS,
+} = await import('../src/engine/palettes.js');
 const store = await import('../src/store.js');
 
 test('analyzeStyle scores demo song cleanly and flags firewall/negation defects', () => {
@@ -82,7 +87,74 @@ test('advise routes models, gates, and low-load UTC window', () => {
   assert.ok(setIds.has('set-weird'));
 });
 
+test('all 16 genre presets with guitar and strings combinations score >= 92 in analyzeStyle inside 385–650 chars', () => {
+  assert.equal(GENRE_PRESETS.length, 16);
+  assert.ok(GUITAR_KINDS.length >= 12);
+  assert.ok(GUITAR_STYLES.length >= 9);
+  assert.ok(STRING_SECTIONS.length >= 10);
+  assert.ok(STRING_STYLES.length >= 8);
+
+  for (const preset of GENRE_PRESETS) {
+    const pal = { genre: preset.id, ...preset.defaults };
+    const song = store.newSong({
+      title: preset.name.en,
+      language: preset.id.startsWith('khaleeji') ? 'ar-gulf' : preset.group === 'arabic' ? 'ar-eg' : 'en',
+      palette: pal,
+      applyPalette: true,
+    });
+    const res = analyzeStyle(song.style, song.exclude, { route: song.route, voiceAttached: false, instrumental: false, karaoke: false });
+    const errs = res.findings.filter((f) => f.level === 'error');
+    assert.equal(errs.length, 0, `${preset.id} had errors: ${errs.map((e) => e.id).join(', ')}`);
+    assert.ok(res.metrics.chars >= 385 && res.metrics.chars <= 650, `${preset.id} length ${res.metrics.chars} outside 385–650`);
+    assert.ok(res.score >= 92, `${preset.id} scored ${res.score} (${res.findings.filter((f) => f.level !== 'pass').map((f) => f.id).join(', ')})`);
+  }
+
+  // Special modes: Voice attached, Duet, and Minus-one (-1) bed
+  const voiceSong = store.newSong({ voiceAttached: true, language: 'ar-gulf', palette: { genre: 'ar-west-neosoul', guitarKind: 'archtop', guitarStyle: 'percussive-jazz', guitarWhere: 'bed', stringSection: 'chamber', stringStyle: 'legato-swells', stringWhere: 'chorus-lift' }, applyPalette: true });
+  const voiceRes = analyzeStyle(voiceSong.style, voiceSong.exclude, { route: voiceSong.route, voiceAttached: true, instrumental: false, karaoke: false });
+  assert.ok(voiceRes.score >= 92, `voiceAttached score ${voiceRes.score}`);
+
+  const karaSong = store.newSong({ karaoke: true, palette: { genre: 'ar-west-ballad', guitarKind: 'nylon', guitarStyle: 'fingerpicked', guitarWhere: 'bed', stringSection: 'chamber', stringStyle: 'legato-swells', stringWhere: 'chorus-lift' }, applyPalette: true });
+  const karaRes = analyzeStyle(karaSong.style, karaSong.exclude, { route: karaSong.route, voiceAttached: false, instrumental: true, karaoke: true });
+  assert.ok(karaRes.score >= 90, `karaoke score ${karaRes.score}: ${karaRes.findings.map((f) => f.id).join(', ')}`);
+});
+
+test('guitar & strings clause builders, in-place injection, 1–3 kHz collision alerts, section tags, and library sonic filters', () => {
+  const fwStrings = buildStringsClause({ stringSection: 'arabic-firqa', stringStyle: 'portamento', stringWhere: 'chorus-lift' }, 'firewall');
+  const regStrings = buildStringsClause({ stringSection: 'arabic-firqa', stringStyle: 'portamento', stringWhere: 'chorus-lift' }, 'regional');
+  assert.ok(!/\barabic\b/i.test(fwStrings), 'firewall strings must omit explicit Arabic word');
+  assert.match(regStrings, /Arabic firqa/i);
+
+  // Collision check catches dual unscoped leads, clears when scoped
+  assert.ok(checkPaletteCollision({ guitarKind: 'crunch', guitarStyle: 'blues-bends', guitarWhere: 'bed', stringSection: 'solo-violin-east', stringStyle: 'portamento', stringWhere: 'bed' }));
+  assert.equal(checkPaletteCollision({ guitarKind: 'crunch', guitarStyle: 'blues-bends', guitarWhere: 'turnarounds', stringSection: 'solo-violin-east', stringStyle: 'portamento', stringWhere: 'break-solo' }), null);
+  assert.ok(checkPaletteCollision({ guitarKind: 'crunch', guitarStyle: 'blues-bends', guitarWhere: 'turnarounds', stringSection: 'none' }, true));
+
+  // Inject and then swap guitar clause without clobbering the rest of the brief
+  const baseBrief = 'Intimate chamber ballad, warm male baritone; fretless bass and rimshot; close-miked felt piano; vocal way up front, clear high-end air.';
+  const g1 = buildGuitarClause({ guitarKind: 'nylon', guitarStyle: 'fingerpicked', guitarWhere: 'bed' });
+  const withNylon = injectInstrumentClause(baseBrief, g1, 'guitar');
+  assert.match(withNylon, /nylon-string guitar playing delicate fingerpicked arpeggios/);
+  assert.match(withNylon, /close-miked felt piano/);
+  const g2 = buildGuitarClause({ guitarKind: 'archtop', guitarStyle: 'percussive-jazz', guitarWhere: 'turnarounds' });
+  const swapped = injectInstrumentClause(withNylon, g2, 'guitar');
+  assert.ok(!/nylon-string/.test(swapped), 'previous guitar clause should be replaced cleanly');
+  assert.match(swapped, /hollowbody jazz archtop guitar voicing percussive minor-ninth chords answering vocal turnarounds/);
+
+  // Dynamic lyrics section tags reflect chosen rig
+  const tags = paletteSectionTags({ guitarKind: 'flamenco', guitarStyle: 'rasgueado', guitarWhere: 'intro-outro', stringSection: 'solo-violin-east', stringStyle: 'portamento', stringWhere: 'break-solo' });
+  assert.ok(tags.some((x) => x.includes('Flamenco Guitar')));
+  assert.ok(tags.some((x) => x.includes('Instrumental Break | Solo Violin | Portamento Slides')));
+
+  // Library sonic filters match expected prompts
+  const nylonFilter = LIBRARY_SONIC_FILTERS.find((f) => f.id === 'g-acoustic');
+  const soloFilter = LIBRARY_SONIC_FILTERS.find((f) => f.id === 's-solo');
+  assert.equal(nylonFilter.match({ cat: 'A12', text: 'Warm fingerpicked nylon guitar and felt piano' }), true);
+  assert.equal(soloFilter.match({ cat: 'B09', text: 'Expressive solo violin with portamento slides' }), true);
+});
+
 test('store CRUD, take billing, and backup roundtrip preserve songs and omit API key', () => {
+  store.resetAll();
   const created = store.createSong({ title: 'Test Track', route: 'firewall' });
   assert.equal(store.getSong(created.id).title, 'Test Track');
 
@@ -127,6 +199,9 @@ test('store CRUD, take billing, and backup roundtrip preserve songs and omit API
       id: evilSongId,
       title: 'Imported',
       route: '"><script>',
+      applyPalette: true,
+      style: 'Custom preserved style',
+      palette: { genre: '"><script>', guitarKind: 'nylon', guitarStyle: 'evil', stringSection: 'chamber' },
       versions: [{ id: evilVerId, verdict: 'keep"><svg onload=alert(1)>', snapshot: { styleInf: '80"><script>' } }],
     }],
     ledger: [{ id: '<img src=x>', songId: evilSongId, versionId: evilVerId, kind: '<script>evil</script>', credits: 10 }],
@@ -134,6 +209,11 @@ test('store CRUD, take billing, and backup roundtrip preserve songs and omit API
   const impSong = store.getState().songs[0];
   assert.match(impSong.id, /^[A-Za-z0-9_-]+$/);
   assert.equal(impSong.route, 'general');
+  assert.equal(impSong.style, 'Custom preserved style');
+  assert.equal(impSong.palette.genre, '');
+  assert.equal(impSong.palette.guitarKind, 'nylon');
+  assert.equal(impSong.palette.guitarStyle, 'fingerpicked');
+  assert.equal(impSong.palette.stringSection, 'chamber');
   assert.match(impSong.versions[0].id, /^[A-Za-z0-9_-]+$/);
   assert.equal(impSong.versions[0].verdict, 'pending');
   assert.equal(impSong.versions[0].snapshot.styleInf, 80);

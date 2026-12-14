@@ -5,6 +5,10 @@ import { esc, icon, openModal, levelIcon, scoreTone, toast } from '../ui.js';
 import { analyzeStyle, applyStyleFix } from '../engine/styleLint.js';
 import { analyzeLyrics } from '../engine/lyricsLint.js';
 import { lintSettings } from '../engine/advisor.js';
+import {
+  DEFAULT_PALETTE, GENRE_GROUPS, GENRE_PRESETS,
+  GUITAR_KINDS, GUITAR_STYLES, STRING_SECTIONS, STRING_STYLES,
+} from '../engine/palettes.js';
 
 export const LANGS = [
   { id: 'ar-eg', en: 'Egyptian Arabic', ar: 'مصري' },
@@ -52,17 +56,21 @@ export function bindStyleFixes(container, song, onApplied) {
   container.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-fix]');
     if (!btn) return;
-    const next = applyStyleFix({ style: song.style, exclude: song.exclude }, btn.dataset.fix);
+    const prev = { style: song.style, exclude: song.exclude };
+    const next = applyStyleFix(prev, btn.dataset.fix);
     patchSong(song.id, next);
-    toast(t('Fix applied', 'تم تطبيق الإصلاح'));
+    toast(t('Fix applied', 'تم تطبيق الإصلاح'), 'ok', {
+      label: t('Undo', 'تراجع'),
+      onClick: () => { patchSong(song.id, prev); onApplied?.(prev); },
+    });
     onApplied?.(next);
   });
 }
 
-export function scoreRing(score, small = false, label = '') {
-  const tip = label ? ` title="${esc(label)}" aria-label="${esc(label)} ${score ?? '–'}"` : '';
-  if (score == null) return `<div class="score ${small ? 'score-sm' : ''}" style="--v:0"${tip}><b>–</b>${label ? `<small>${esc(label)}</small>` : ''}</div>`;
-  return `<div class="score ${small ? 'score-sm' : ''} ${scoreTone(score)}" style="--v:${score}"${tip}><b>${score}</b>${label ? `<small>${esc(label)}</small>` : ''}</div>`;
+export function scoreRing(score, small = false, labelText = '') {
+  const tip = labelText ? ` title="${esc(labelText)}" aria-label="${esc(labelText)} ${score ?? '–'}"` : '';
+  if (score == null) return `<div class="score ${small ? 'score-sm' : ''}" style="--v:0"${tip}><b>–</b>${labelText ? `<small>${esc(labelText)}</small>` : ''}</div>`;
+  return `<div class="score ${small ? 'score-sm' : ''} ${scoreTone(score)}" style="--v:${score}"${tip}><b>${score}</b>${labelText ? `<small>${esc(labelText)}</small>` : ''}</div>`;
 }
 
 export function renderFindings(findings, { showPass = true, limit = 99 } = {}) {
@@ -82,6 +90,14 @@ export function counts(findings) {
 }
 
 export function openNewSongModal(prefill = {}) {
+  const initPal = { ...DEFAULT_PALETTE, ...(prefill.palette || {}) };
+  const hasLibPrompt = Boolean(prefill.style);
+  const genreGroupsHtml = GENRE_GROUPS.filter((g) => g.id !== 'all').map((grp) => {
+    const opts = GENRE_PRESETS.filter((p) => p.group === grp.id)
+      .map((p) => `<option value="${p.id}" ${initPal.genre === p.id ? 'selected' : ''}>${esc(L(p.name))}</option>`).join('');
+    return `<optgroup label="${esc(t(grp.en, grp.ar))}">${opts}</optgroup>`;
+  }).join('');
+
   const body = `
     <div class="field"><label for="ns-title">${t('Working title', 'العنوان المبدئي')}</label>
       <input class="input" id="ns-title" placeholder="${t('e.g. Qarrab', 'مثلاً: قرّب')}" value="${esc(prefill.title || '')}" autocomplete="off" /></div>
@@ -91,6 +107,41 @@ export function openNewSongModal(prefill = {}) {
       <div class="field"><label for="ns-mode">${t('Lyric profile', 'نمط الكلمات')}</label>
         <select class="select" id="ns-mode">${MODES.map((m) => `<option value="${m.id}" ${(prefill.mode || 'standard') === m.id ? 'selected' : ''}>${t(m.en, m.ar)}</option>`).join('')}</select></div>
     </div>
+
+    <div class="ns-palette">
+      <div class="ns-palette-head">
+        <span class="label">${icon('sliders')}${t('Sonic blueprint (optional starter)', 'القالب الصوتي (اختياري للبداية السريعة)')}</span>
+        <small class="faint">${hasLibPrompt ? t('Library prompt attached — or pick a blueprint to override', 'أمر مكتبة مرفق — أو اختر قالباً لاستبداله') : t('Auto-builds a v6 Style Box & Exclude Styles', 'يبني صندوق أسلوب واستبعادات جاهزة لـ v6')}</small>
+      </div>
+      <div class="field">
+        <label for="ns-genre">${t('Genre blueprint', 'قالب النوع الموسيقي')}</label>
+        <select class="select" id="ns-genre">
+          <option value="">${hasLibPrompt ? t('Keep selected library prompt', 'الاحتفاظ بأمر المكتبة المختار') : t('Custom / write from scratch', 'مخصص / كتابة يدوية')}</option>
+          ${genreGroupsHtml}
+        </select>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="ns-guitar-kind">${t('Guitar kind', 'نوع الجيتار')}</label>
+          <select class="select" id="ns-guitar-kind">${GUITAR_KINDS.map((g) => `<option value="${g.id}" ${initPal.guitarKind === g.id ? 'selected' : ''}>${esc(L(g.name))}</option>`).join('')}</select>
+        </div>
+        <div class="field">
+          <label for="ns-guitar-style">${t('Guitar playing style', 'أسلوب عزف الجيتار')}</label>
+          <select class="select" id="ns-guitar-style">${GUITAR_STYLES.map((g) => `<option value="${g.id}" ${initPal.guitarStyle === g.id ? 'selected' : ''}>${esc(L(g.name))}</option>`).join('')}</select>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="ns-string-sec">${t('Strings section', 'قسم الوتريات')}</label>
+          <select class="select" id="ns-string-sec">${STRING_SECTIONS.map((s) => `<option value="${s.id}" ${initPal.stringSection === s.id ? 'selected' : ''}>${esc(L(s.name))}</option>`).join('')}</select>
+        </div>
+        <div class="field">
+          <label for="ns-string-style">${t('Strings bowing / style', 'أسلوب عزف الوتريات')}</label>
+          <select class="select" id="ns-string-style">${STRING_STYLES.map((s) => `<option value="${s.id}" ${initPal.stringStyle === s.id ? 'selected' : ''}>${esc(L(s.name))}</option>`).join('')}</select>
+        </div>
+      </div>
+    </div>
+
     <div class="field"><span class="label">${t('Cultural route', 'المسار الثقافي')}</span>
       <div class="route-picker" role="radiogroup">
         ${ROUTES.map((r) => `<label class="route-opt"><input type="radio" name="ns-route" id="ns-route-${r.id}" value="${r.id}" ${(prefill.route || 'general') === r.id ? 'checked' : ''} /><span><b>${t(r.en, r.ar)}</b><small>${esc(L(r.desc))}</small></span></label>`).join('')}
@@ -99,17 +150,37 @@ export function openNewSongModal(prefill = {}) {
       ${[['ns-voice', 'voiceAttached', 'Saved Voice attached', 'بصمة Voice مرفقة'], ['ns-duet', 'duet', 'Duet', 'ثنائي'], ['ns-inst', 'instrumental', 'Instrumental', 'موسيقى فقط'], ['ns-kara', 'karaoke', 'Minus-one (-1) bed', 'مسار مرافقة (-1)']]
         .map(([id, key, en, ar]) => `<label class="switch"><input type="checkbox" id="${id}" ${prefill[key] ? 'checked' : ''} /><span class="track"></span>${t(en, ar)}</label>`).join('')}
     </div>`;
+
+  let langTouched = Boolean(prefill.language);
   openModal({
     title: t('New song', 'أغنية جديدة'),
+    wide: true,
     body,
     actions: [
       { label: t('Cancel', 'إلغاء') },
       {
         label: `${t('Create song', 'إنشاء الأغنية')}`, kind: 'btn-primary', onClick: (dlg) => {
           const q = (s) => dlg.querySelector(s);
+          const genre = q('#ns-genre').value;
+          const preset = GENRE_PRESETS.find((p) => p.id === genre);
+          const guitarKind = q('#ns-guitar-kind').value;
+          const guitarStyle = q('#ns-guitar-style').value;
+          const stringSection = q('#ns-string-sec').value;
+          const stringStyle = q('#ns-string-style').value;
+          const palette = {
+            genre,
+            guitarKind,
+            guitarStyle,
+            guitarWhere: preset?.defaults.guitarWhere || initPal.guitarWhere || 'bed',
+            stringSection,
+            stringStyle,
+            stringWhere: preset?.defaults.stringWhere || (stringSection.startsWith('solo-') ? 'break-solo' : 'chorus-lift'),
+          };
+          const wantsBlueprint = Boolean(genre || guitarKind !== 'none' || stringSection !== 'none');
+          const nextPrefill = genre ? { ...prefill, style: '', exclude: '' } : prefill;
           const song = createSong({
-            ...prefill,
-            title: q('#ns-title').value.trim() || t('Untitled song', 'أغنية بلا عنوان'),
+            ...nextPrefill,
+            title: q('#ns-title').value.trim() || (preset ? L(preset.name) : t('Untitled song', 'أغنية بلا عنوان')),
             language: q('#ns-lang').value,
             mode: q('#ns-mode').value,
             route: dlg.querySelector('input[name="ns-route"]:checked')?.value || 'general',
@@ -117,12 +188,42 @@ export function openNewSongModal(prefill = {}) {
             duet: q('#ns-duet').checked,
             instrumental: q('#ns-inst').checked,
             karaoke: q('#ns-kara').checked,
+            palette,
+            applyPalette: wantsBlueprint && !nextPrefill.style,
           });
-          location.hash = `#/song/${song.id}/${prefill.style ? 'style' : 'overview'}`;
+          location.hash = `#/song/${song.id}/${song.style ? 'style' : 'overview'}`;
         },
       },
     ],
-    onMount: (dlg) => setTimeout(() => dlg.querySelector('#ns-title')?.focus(), 50),
+    onMount: (dlg) => {
+      const q = (s) => dlg.querySelector(s);
+      const syncDisabled = () => {
+        q('#ns-guitar-style').disabled = q('#ns-guitar-kind').value === 'none';
+        q('#ns-string-style').disabled = q('#ns-string-sec').value === 'none';
+      };
+      q('#ns-lang').addEventListener('change', () => { langTouched = true; });
+      q('#ns-guitar-kind').addEventListener('change', syncDisabled);
+      q('#ns-string-sec').addEventListener('change', syncDisabled);
+      q('#ns-genre').addEventListener('change', (e) => {
+        const preset = GENRE_PRESETS.find((p) => p.id === e.target.value);
+        if (!preset) return;
+        const routeRadio = q(`#ns-route-${preset.route}`);
+        if (routeRadio) routeRadio.checked = true;
+        q('#ns-guitar-kind').value = preset.defaults.guitarKind;
+        q('#ns-guitar-style').value = preset.defaults.guitarStyle;
+        q('#ns-string-sec').value = preset.defaults.stringSection;
+        q('#ns-string-style').value = preset.defaults.stringStyle;
+        if (!langTouched) {
+          if (preset.id.startsWith('khaleeji')) q('#ns-lang').value = 'ar-gulf';
+          else if (preset.group === 'arabic') q('#ns-lang').value = 'ar-eg';
+        }
+        if (preset.id === 'hiphop-boombap') q('#ns-mode').value = 'hiphop';
+        else if (/ballad/.test(preset.identity)) q('#ns-mode').value = 'ballad';
+        syncDisabled();
+      });
+      syncDisabled();
+      setTimeout(() => q('#ns-title')?.focus(), 50);
+    },
   });
 }
 

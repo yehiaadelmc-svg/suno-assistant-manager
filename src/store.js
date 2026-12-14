@@ -1,18 +1,23 @@
 // Local-first store (localStorage) with a minimal pub/sub.
 import { PLANS, COSTS } from './engine/knowledge.js';
+import {
+  DEFAULT_PALETTE, GENRE_PRESETS, GUITAR_KINDS, GUITAR_STYLES,
+  STRING_SECTIONS, STRING_STYLES, PLAYER_PLACEMENTS, applyPaletteToSong,
+} from './engine/palettes.js';
 
 const KEY = 'sam.v1';
 const uid = (p = '') => p + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
 const nowISO = () => new Date().toISOString();
 
 export function newSong(partial = {}) {
-  const karaoke = Boolean(partial.karaoke);
-  const duet = Boolean(partial.duet);
-  const voiceAttached = Boolean(partial.voiceAttached);
-  const instrumental = Boolean(partial.instrumental) || karaoke;
+  const { applyPalette = false, ...rest } = partial;
+  const karaoke = Boolean(rest.karaoke);
+  const duet = Boolean(rest.duet);
+  const voiceAttached = Boolean(rest.voiceAttached);
+  const instrumental = Boolean(rest.instrumental) || karaoke;
   const defaultGoal = karaoke ? 'karaoke' : duet ? 'duet' : voiceAttached ? 'voice' : 'final';
   const baseSettings = { goal: defaultGoal, family: 'polished', minutes: 3.5, divergent: false, model: 'v6', variety: 0, maxMode: false, styleInf: 80, weirdness: 25, audioInf: null, duration: '' };
-  return {
+  const song = {
     id: uid('s_'),
     title: '',
     language: 'ar-eg',
@@ -21,6 +26,7 @@ export function newSong(partial = {}) {
     style: '',
     exclude: '',
     slots: { identity: '', pulse: '', vocal: '', players: '', arc: '', spectral: '' },
+    palette: { ...DEFAULT_PALETTE },
     vocalsFirst: false,
     lyrics: '',
     versions: [],
@@ -29,13 +35,24 @@ export function newSong(partial = {}) {
     sourcePromptId: null,
     createdAt: nowISO(),
     updatedAt: nowISO(),
-    ...partial,
+    ...rest,
+    palette: { ...DEFAULT_PALETTE, ...(rest.palette || {}) },
     voiceAttached,
     duet,
     karaoke,
     instrumental,
-    settings: { ...baseSettings, ...(partial.settings || {}) },
+    settings: { ...baseSettings, ...(rest.settings || {}) },
   };
+  if (applyPalette && !song.style) {
+    const built = applyPaletteToSong(song, song.palette);
+    song.style = built.style;
+    song.exclude = built.exclude;
+    song.slots = built.slots;
+    song.route = built.route;
+    song.settings.family = built.family;
+    song.pipeline = { ...song.pipeline, style: true };
+  }
+  return song;
 }
 
 const DEMO_LYRICS = `[Short Instrumental Intro | Felt Piano, Solo Cello | Unhurried Rubato Sway]
@@ -84,6 +101,15 @@ function demoSong() {
     mode: 'ballad',
     style: 'Intimate contemporary chamber pop ballad, close warm male baritone, unhurried adagio sway; behind-the-beat fretless bass locking softly with dry rimshot and kick; conversational Egyptian Arabic phrasing, dry close-up verses opening into a soulful belted final chorus; close-miked felt piano, fingerpicked nylon guitar, solo cello, expressive bowed solo violin with fluid portamento slides entering only in the middle break; vocal way up front, open defined low-mids, clear high-end air, crisp transients.',
     exclude: 'darbuka, tabla, riq, oriental percussion, autotune',
+    palette: {
+      genre: 'ar-west-ballad',
+      guitarKind: 'nylon',
+      guitarStyle: 'fingerpicked',
+      guitarWhere: 'bed',
+      stringSection: 'solo-violin-east',
+      stringStyle: 'portamento',
+      stringWhere: 'break-solo',
+    },
     lyrics: DEMO_LYRICS,
     settings: { goal: 'final', family: 'polished', minutes: 3.5, divergent: false, model: 'v6', variety: 0, maxMode: true, styleInf: 85, weirdness: 20, audioInf: null, duration: '4:15' },
     pipeline: { prosody: true, tags: true, style: true },
@@ -100,6 +126,12 @@ const VALID_MODES = new Set(['standard', 'ballad', 'hiphop']);
 const VALID_VERDICTS = new Set(['pending', 'keep', 'fix', 'discard']);
 const VALID_LEDGER_KINDS = new Set(['press', 'press-max', 'custom', 'download', 'other']);
 const VALID_PLANS = new Set(['free', 'pro', 'premier']);
+const VALID_GENRES = new Set(['', ...GENRE_PRESETS.map((g) => g.id)]);
+const VALID_GUITAR_KINDS = new Set(GUITAR_KINDS.map((g) => g.id));
+const VALID_GUITAR_STYLES = new Set(GUITAR_STYLES.map((g) => g.id));
+const VALID_STRING_SECTIONS = new Set(STRING_SECTIONS.map((s) => s.id));
+const VALID_STRING_STYLES = new Set(STRING_STYLES.map((s) => s.id));
+const VALID_PLACEMENTS = new Set(PLAYER_PLACEMENTS.map((p) => p.id));
 
 const pickEnum = (val, allowed, fallback) => (allowed.has(val) ? val : fallback);
 const finiteNum = (val, fallback) => { const n = Number(val); return Number.isFinite(n) ? n : fallback; };
@@ -164,8 +196,10 @@ function sanitizeState(rawObj, base = defaults()) {
 
   const songs = Array.isArray(rawObj.songs) ? rawObj.songs.filter((x) => x && typeof x === 'object').map((rawSong) => {
     const id = mapId(rawSong.id, 's_', songIdMap);
+    const rp = rawSong.palette && typeof rawSong.palette === 'object' ? rawSong.palette : {};
     const clean = newSong({
       ...rawSong,
+      applyPalette: false,
       id,
       title: String(rawSong.title ?? ''),
       language: String(rawSong.language ?? 'ar-eg').slice(0, 24),
@@ -184,6 +218,15 @@ function sanitizeState(rawObj, base = defaults()) {
       slots: rawSong.slots && typeof rawSong.slots === 'object'
         ? Object.fromEntries(['identity', 'pulse', 'vocal', 'players', 'arc', 'spectral'].map((k) => [k, String(rawSong.slots[k] ?? '')]))
         : { identity: '', pulse: '', vocal: '', players: '', arc: '', spectral: '' },
+      palette: {
+        genre: pickEnum(rp.genre, VALID_GENRES, DEFAULT_PALETTE.genre),
+        guitarKind: pickEnum(rp.guitarKind, VALID_GUITAR_KINDS, DEFAULT_PALETTE.guitarKind),
+        guitarStyle: pickEnum(rp.guitarStyle, VALID_GUITAR_STYLES, DEFAULT_PALETTE.guitarStyle),
+        guitarWhere: pickEnum(rp.guitarWhere, VALID_PLACEMENTS, DEFAULT_PALETTE.guitarWhere),
+        stringSection: pickEnum(rp.stringSection, VALID_STRING_SECTIONS, DEFAULT_PALETTE.stringSection),
+        stringStyle: pickEnum(rp.stringStyle, VALID_STRING_STYLES, DEFAULT_PALETTE.stringStyle),
+        stringWhere: pickEnum(rp.stringWhere, VALID_PLACEMENTS, DEFAULT_PALETTE.stringWhere),
+      },
       settings: rawSong.settings && typeof rawSong.settings === 'object' ? {
         goal: String(rawSong.settings.goal ?? 'final').slice(0, 24),
         family: String(rawSong.settings.family ?? 'polished').slice(0, 24),

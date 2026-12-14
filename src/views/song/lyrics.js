@@ -3,10 +3,17 @@ import { t, num } from '../../i18n.js';
 import { esc, icon, copyText, toast, openModal, debounce } from '../../ui.js';
 import { TAG_TEMPLATES, LIMITS } from '../../engine/knowledge.js';
 import { analyzeLyrics, stripLineEndCommas, ensureEnd, stripFullTashkeel } from '../../engine/lyricsLint.js';
+import { paletteSectionTags } from '../../engine/palettes.js';
 import { renderFindings, scoreRing, MODES, LANGS, label, lyricsLintCtx, ensureAiConfigured } from '../shared.js';
 import { aiReady, writeLyrics } from '../../ai.js';
 
 export function render(root, song, ctx) {
+  const rigTags = paletteSectionTags(song.palette);
+  const shortTagLabel = (tag) => {
+    const parts = tag.replace(/[[\]]/g, '').split('|').map((s) => s.trim());
+    return parts.length >= 2 ? `${parts[0]} · ${parts[1].split(',')[0]}` : parts[0];
+  };
+
   root.innerHTML = `
   <div class="style-layout lyrics-layout">
     <div class="stack">
@@ -19,6 +26,7 @@ export function render(root, song, ctx) {
         </div>
         <div class="lyrics-toolbar">
           <div class="tag-strip" id="ly-tags" aria-label="${t('Insert a section tag', 'أدرج وسم قسم')}">
+            ${rigTags.map((tag, i) => `<button class="chip mono on" type="button" id="ly-ptag-${i}" data-rawtag="${esc(tag)}" title="${esc(tag)}">${icon('bolt')}${esc(shortTagLabel(tag))}</button>`).join('')}
             ${TAG_TEMPLATES.map((tag, i) => `<button class="chip mono" type="button" id="ly-tag-${i}" data-tag="${i}" title="${esc(tag)}">${esc(tag.split('|')[0].replace(/[[\]]/g, '').trim())}</button>`).join('')}
           </div>
           <div class="row">
@@ -81,9 +89,9 @@ export function render(root, song, ctx) {
   });
 
   root.querySelector('#ly-tags').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-tag]');
+    const b = e.target.closest('[data-tag], [data-rawtag]');
     if (!b) return;
-    const tag = TAG_TEMPLATES[Number(b.dataset.tag)];
+    const tag = b.dataset.rawtag || TAG_TEMPLATES[Number(b.dataset.tag)];
     const start = ta.selectionStart ?? ta.value.length;
     const before = ta.value.slice(0, start);
     const after = ta.value.slice(start);
@@ -100,14 +108,22 @@ export function render(root, song, ctx) {
   root.addEventListener('click', (e) => {
     const f = e.target.closest('[data-lfix]');
     if (!f) return;
+    const prev = ta.value;
     if (f.dataset.lfix === 'commas') setText(stripLineEndCommas(ta.value));
     if (f.dataset.lfix === 'end') setText(ensureEnd(ta.value));
     if (f.dataset.lfix === 'tashkeel') setText(stripFullTashkeel(ta.value));
-    toast(t('Fix applied', 'تم تطبيق الإصلاح'));
+    toast(t('Fix applied', 'تم تطبيق الإصلاح'), 'ok', {
+      label: t('Undo', 'تراجع'),
+      onClick: () => setText(prev),
+    });
   });
 
-  root.querySelector('#ly-copy').addEventListener('click', () => copyText(ta.value, t('Lyrics', 'الكلمات')));
-  root.querySelector('#ly-ai').addEventListener('click', () => openAiLyricist(song, ta.value, setText));
+  root.querySelector('#ly-copy').addEventListener('click', (e) => copyText(ta.value, t('Lyrics', 'الكلمات'), e.currentTarget));
+  root.querySelector('#ly-ai').addEventListener('click', () => openAiLyricist(song, ta.value, (next) => {
+    const prev = ta.value;
+    setText(next);
+    toast(t('Lyrics updated', 'تم تحديث الكلمات'), 'ok', { label: t('Undo', 'تراجع'), onClick: () => setText(prev) });
+  }));
   analyze();
 }
 
@@ -149,7 +165,7 @@ function openAiLyricist(song, existing, onApply) {
         }
         return true;
       } },
-      { label: t('Replace lyrics', 'استبدل الكلمات'), kind: 'btn-primary', onClick: () => { if (output) { onApply(output); toast(t('Lyrics updated', 'تم تحديث الكلمات')); } else return true; } },
+      { label: t('Replace lyrics', 'استبدل الكلمات'), kind: 'btn-primary', onClick: () => { if (output) onApply(output); else return true; } },
     ],
     onMount: (d) => {
       d.querySelector('#modal-action-2')?.setAttribute('disabled', '');

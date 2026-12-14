@@ -43,6 +43,9 @@ const P = {
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/>',
   external: '<path d="M14 4h6v6M20 4 10 14M19 14v6H4V5h6"/>',
   play: '<path d="M7 4v16l13-8z"/>',
+  guitar: '<path d="m20 4-4.5 4.5"/><path d="M19 3l2 2"/><path d="M15.5 8.5c-1.8-.4-3.6.2-4.8 1.5-.8.8-1.1 1.9-1.7 2.5-.6.6-1.7.9-2.5 1.7-1.9 1.9-1.9 4.9 0 6.8 1.9 1.9 4.9 1.9 6.8 0 .8-.8 1.1-1.9 1.7-2.5.6-.6 1.7-.9 2.5-1.7 1.3-1.2 1.9-3 1.5-4.8z"/><circle cx="10" cy="14" r="1.3"/>',
+  strings: '<path d="M19 3 5 17"/><path d="M21 5 7 19"/><path d="M9 6c2-2 5-2 7 0s2 5 0 7c-1 1-2.2 1.4-3.2 2.4-1 1-1.4 2.2-2.4 3.2-1.8 1.8-4.6 1.8-6.4 0-1.8-1.8-1.8-4.6 0-6.4 1-1 2.2-1.4 3.2-2.4C8.2 8.8 8 7 9 6z"/>',
+  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
 };
 
 export const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${P[name] || P.info}</svg>`;
@@ -50,18 +53,34 @@ export const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 
 export const logo = (id = 'lg') => `<svg class="logo-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="url(#${id})"/><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f5b54a"/><stop offset="1" stop-color="#d9822b"/></linearGradient></defs><g stroke="#1a140b" stroke-width="2.2" stroke-linecap="round"><path d="M8 13v6"/><path d="M12 9v14"/><path d="M16 12v8"/><path d="M20 7v18"/><path d="M24 11v10"/></g></svg>`;
 
 // Toasts --------------------------------------------------------------------
-export function toast(message, kind = 'ok') {
+let toastSeq = 0;
+export function toast(message, kind = 'ok', action = null) {
   const root = document.getElementById('toast-root');
+  if (!root) return;
   const el = document.createElement('div');
-  el.className = `toast toast-${kind}`;
-  el.innerHTML = `${icon(kind === 'err' ? 'alert' : 'check')}<span>${esc(message)}</span>`;
+  const hasAction = Boolean(action && typeof action.onClick === 'function');
+  const btnId = hasAction ? (action.id || `toast-act-${++toastSeq}`) : '';
+  el.className = `toast toast-${kind}${hasAction ? ' toast-interactive' : ''}`;
+  el.innerHTML = `${icon(kind === 'err' ? 'alert' : 'check')}<span>${esc(message)}</span>${hasAction ? `<button type="button" class="btn btn-xs toast-act" id="${esc(btnId)}">${esc(action.label || t('Undo', 'تراجع'))}</button>` : ''}`;
   root.appendChild(el);
+  const dismiss = () => {
+    el.classList.remove('show');
+    setTimeout(() => el.remove(), 280);
+  };
+  const timer = setTimeout(dismiss, hasAction ? 4800 : 2600);
+  if (hasAction) {
+    el.querySelector('button')?.addEventListener('click', () => {
+      clearTimeout(timer);
+      action.onClick();
+      dismiss();
+    }, { once: true });
+  }
   requestAnimationFrame(() => el.classList.add('show'));
-  setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, 2600);
 }
 
 // Clipboard -----------------------------------------------------------------
-export async function copyText(text, label) {
+export async function copyText(text, label, btn = null) {
+  const target = btn || (typeof document !== 'undefined' && document.activeElement?.tagName === 'BUTTON' ? document.activeElement : null);
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -70,6 +89,10 @@ export async function copyText(text, label) {
     document.body.appendChild(ta); ta.select();
     try { document.execCommand('copy'); } catch { /* ignore */ }
     ta.remove();
+  }
+  if (target) {
+    target.classList.add('is-copied');
+    setTimeout(() => target.classList.remove('is-copied'), 1100);
   }
   toast(label ? t(`${label} copied`, `تم نسخ ${label}`) : t('Copied to clipboard', 'تم النسخ'));
 }
