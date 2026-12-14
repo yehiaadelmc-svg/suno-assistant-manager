@@ -1,9 +1,9 @@
 import { patchSong } from '../../store.js';
-import { t, num, L } from '../../i18n.js';
+import { t, num } from '../../i18n.js';
 import { esc, icon, copyText, toast, openModal, debounce } from '../../ui.js';
-import { TAG_TEMPLATES } from '../../engine/knowledge.js';
+import { TAG_TEMPLATES, LIMITS } from '../../engine/knowledge.js';
 import { analyzeLyrics, stripLineEndCommas, ensureEnd, stripFullTashkeel } from '../../engine/lyricsLint.js';
-import { renderFindings, scoreRing, MODES, LANGS, label } from '../shared.js';
+import { renderFindings, scoreRing, MODES, LANGS, label, lyricsLintCtx } from '../shared.js';
 import { aiReady, writeLyrics } from '../../ai.js';
 
 export function render(root, song, ctx) {
@@ -12,7 +12,7 @@ export function render(root, song, ctx) {
     <div class="stack">
       <section class="card" aria-labelledby="ly-h">
         <div class="card-head">
-          <div><h2 id="ly-h">${icon('lyrics')}${t('Lyrics Box', 'صندوق الكلمات')}</h2><p class="card-sub">${t('Up to 5,000 characters · one compound English tag per section', 'حتى ٥٬٠٠٠ حرف · وسم إنجليزي مركب لكل قسم')}</p></div>
+          <div><h2 id="ly-h">${icon('lyrics')}${t('Lyrics Box', 'صندوق الكلمات')}</h2><p class="card-sub">${t(`Up to ${num(LIMITS.lyricsMax)} characters · one compound English tag per section`, `حتى ${num(LIMITS.lyricsMax)} حرف · وسم إنجليزي مركب لكل قسم`)}</p></div>
           <div class="row">
             <div class="seg" id="ly-mode">${MODES.map((m) => `<button type="button" data-mode="${m.id}" class="${song.mode === m.id ? 'on' : ''}" id="ly-mode-${m.id}">${t(m.en, m.ar)}</button>`).join('')}</div>
           </div>
@@ -47,17 +47,16 @@ export function render(root, song, ctx) {
   </div>`;
 
   const ta = root.querySelector('#ly-text');
-  const ctxOf = () => ({ mode: song.mode, instrumental: song.instrumental || song.karaoke, duet: song.duet });
 
   const analyze = () => {
-    const res = analyzeLyrics(ta.value, ctxOf());
+    const res = analyzeLyrics(ta.value, lyricsLintCtx(song));
     root.querySelector('#ly-score').innerHTML = scoreRing(ta.value.trim() ? res.score : null, false, t('score', 'النتيجة'));
     const m = res.metrics;
-    const [wMin, wMax] = song.mode === 'hiphop' ? [400, 600] : [220, 400];
+    const [wMin, wMax] = song.mode === 'hiphop' ? [LIMITS.hiphopMin, LIMITS.hiphopMax] : [LIMITS.wordsMin, LIMITS.wordsMax];
     const wTone = m.words >= wMin && m.words <= wMax ? 'green' : 'yellow';
     root.querySelector('#ly-stats').innerHTML = `
       <span><b class="${wTone}">${num(m.words)}</b> ${t('words', 'كلمة')} <small class="faint">(${num(wMin)}–${num(wMax)})</small></span>
-      <span><b class="${m.chars > 5000 ? 'red' : ''}">${num(m.chars)}</b>/5000 ${t('chars', 'حرف')}</span>
+      <span><b class="${m.chars > LIMITS.lyricsMax ? 'red' : ''}">${num(m.chars)}</b>/${num(LIMITS.lyricsMax)} ${t('chars', 'حرف')}</span>
       <span><b>${num(m.lines)}</b> ${t('sung lines', 'سطر مغنى')}</span>
       <span><b>${num(m.sections)}</b> ${t('sections', 'أقسام')}</span>`;
     const bar = root.querySelector('#ly-structure');
@@ -145,7 +144,7 @@ function openAiLyricist(song, existing, onApply) {
         try {
           output = await writeLyrics(mode === 'polish' ? { existing } : { brief: dlg.querySelector('#ai-ly-brief').value, dialect: dlg.querySelector('#ai-ly-dialect').value, structure: dlg.querySelector('#ai-ly-structure').value });
           output = output.trim().replace(/^```\w*\s*|```$/g, '');
-          const res = analyzeLyrics(output, { mode: song.mode, duet: song.duet });
+          const res = analyzeLyrics(output, lyricsLintCtx(song));
           out.innerHTML = `<div class="copy-block"><div class="copy-head"><span class="eyebrow">${num(res.metrics.words)} ${t('words', 'كلمة')} · ${t('score', 'النتيجة')} ${num(res.score)}</span></div><pre class="rtl-text" dir="auto">${esc(output)}</pre></div>`;
           dlg.querySelector('#modal-action-2')?.removeAttribute('disabled');
         } catch (err) {

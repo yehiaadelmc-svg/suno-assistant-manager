@@ -1,16 +1,9 @@
 import { patchSong } from '../../store.js';
 import { t, L, num } from '../../i18n.js';
 import { esc, icon, toast } from '../../ui.js';
-import { MODELS, COSTS } from '../../engine/knowledge.js';
-import { GOALS, FAMILIES, advise, nextLowLoad } from '../../engine/advisor.js';
-
-const VARIETY = [
-  { v: 0, en: 'Off', ar: 'مغلق' },
-  { v: 1, en: 'Low', ar: 'منخفض' },
-  { v: 2, en: 'Normal', ar: 'عادي' },
-  { v: 3, en: 'High', ar: 'مرتفع' },
-  { v: 4, en: 'Max', ar: 'أقصى' },
-];
+import { MODELS, COSTS, VARIETY_TIERS } from '../../engine/knowledge.js';
+import { GOALS, FAMILIES, advise, nextLowLoad, lintSettings } from '../../engine/advisor.js';
+import { renderFindings } from '../shared.js';
 
 const mid = (r) => (r ? Math.round((r[0] + r[1]) / 2) : null);
 const rangeTxt = (r) => (r ? `${num(r[0])}–${num(r[1])}%` : '—');
@@ -50,7 +43,7 @@ export function render(root, song) {
           <select class="select" id="man-model">${Object.values(MODELS).map((m) => `<option value="${m.id}" ${s().model === m.id ? 'selected' : ''}>${esc(m.name)} — ${esc(L(m.role))}</option>`).join('')}</select>
           <p class="faint small" id="man-model-note"></p></div>
         <div class="field"><span class="label">Variety</span>
-          <div class="seg" id="man-variety">${VARIETY.map((x) => `<button type="button" data-var="${x.v}" id="man-var-${x.v}" class="${Number(s().variety) === x.v ? 'on' : ''}">${t(x.en, x.ar)}</button>`).join('')}</div></div>
+          <div class="seg" id="man-variety">${VARIETY_TIERS.map((x) => `<button type="button" data-var="${x.v}" id="man-var-${x.v}" class="${Number(s().variety) === x.v ? 'on' : ''}">${t(x.en, x.ar)}</button>`).join('')}</div></div>
         <div class="field"><span class="label">Max Mode</span>
           <label class="switch switch-field"><input type="checkbox" id="man-max" ${s().maxMode ? 'checked' : ''} /><span class="track"></span>${t('On', 'مفعّل')}</label>
           <p class="faint small" id="man-max-cost"></p></div>
@@ -130,26 +123,9 @@ export function render(root, song) {
     q('#man-model-note').textContent = m ? `${L(m.best)} ${L(m.watch)}` : '';
     q('#man-max-cost').textContent = `${num(st.maxMode ? COSTS.pressMax : COSTS.press)} ${t('credits / press', 'رصيد / ضغطة')}`;
 
-    const warns = [];
-    const W = (level, en, ar) => warns.push({ level, msg: t(en, ar) });
-    if (Number(st.variety) > 0) W('warn', 'Variety above Off rewrites your Style Box behind the scenes and causes melodic drift in covers.', 'Variety فوق Off يعيد كتابة صندوق الأسلوب خلف الكواليس ويسبب انجراف اللحن في الأغلفة.');
-    if (st.model === 'v6-mini' && st.goal !== 'draft') W('error', 'v6-mini is for prosody drafts only — never for a commercial final.', 'v6-mini لمسودات الوزن فقط — لا يُعتمد للإصدار النهائي.');
-    if (st.model === 'v6-wild' && !st.duration) W('warn', 'v6-wild length is volatile (~50 s → ~7 min). Lock a Custom Duration and end the lyrics with [End].', 'مدة v6-wild متقلبة (~٥٠ ثانية ← ~٧ دقائق). اقفل Custom Duration واختم الكلمات بـ [End].');
-    if (st.model === 'v6' && !st.duration && st.goal === 'final') W('info', 'v6 on Duration: Auto tends to drift slow — set a Custom Duration a little longer than your target.', 'v6 على Duration: Auto يميل للبطء — اضبط Custom Duration أطول قليلاً من هدفك.');
-    if (st.duration && !/^\d{1,2}:\d{2}$/.test(st.duration.trim())) W('error', 'Duration must look like m:ss (e.g. 4:15).', 'يجب أن تكون المدة بصيغة د:ث (مثلاً 4:15).');
-    if (st.duration && /^\d{1,2}:\d{2}$/.test(st.duration.trim())) {
-      const [mm, ss] = st.duration.split(':').map(Number);
-      if (mm * 60 + ss > 360) W('error', 'Custom Duration is capped at 6:00 (some web UIs stop at 5:00).', 'الحد الأقصى لـ Custom Duration هو 6:00 (بعض الواجهات تتوقف عند 5:00).');
-    }
-    if (song.voiceAttached && st.audioInf != null && st.audioInf < 75) W('warn', 'With a saved Voice, keep Audio Influence around 75–85% to stop drift.', 'مع بصمة Voice أبقِ Audio Influence بين 75–85٪ لمنع الانجراف.');
-    if (st.weirdness > 90) W('warn', 'Weirdness above 90% usually collapses structure.', 'Weirdness فوق ٩٠٪ يفكك الهيكل غالباً.');
-    if (song.karaoke && !st.maxMode) W('info', 'Minus-one beds benefit from Max Mode for a clean, open midrange.', 'مسارات المرافقة تستفيد من Max Mode لمنتصف ترددي نقي ومفتوح.');
-    if (rec) {
-      const out = (k, r) => r && st[k] != null && (st[k] < r[0] || st[k] > r[1]);
-      if (out('styleInf', rec.style) || out('weirdness', rec.weird) || out('audioInf', rec.audio)) W('info', 'Some sliders sit outside the recommended band (shaded). That is fine if deliberate — change one variable per pass.', 'بعض المؤشرات خارج النطاق المقترح (المظلل). لا بأس إن كان متعمداً — غيّر متغيراً واحداً في كل تمريرة.');
-    }
+    const warns = lintSettings(song, rec);
     q('#man-warn').innerHTML = warns.length
-      ? `<div class="findings">${warns.map((w) => `<div class="finding lv-${w.level}"><span class="lv">${icon(w.level === 'error' ? 'x' : w.level === 'warn' ? 'alert' : 'info')}</span><span>${esc(w.msg)}</span><span></span></div>`).join('')}</div>`
+      ? renderFindings(warns, { showPass: false })
       : `<div class="finding lv-pass"><span class="lv">${icon('check')}</span><span>${t('Settings are consistent with the algorithm.', 'الإعدادات متسقة مع الخوارزمية.')}</span><span></span></div>`;
   };
 

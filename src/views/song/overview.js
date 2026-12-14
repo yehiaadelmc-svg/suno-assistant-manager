@@ -29,7 +29,7 @@ export function render(root, song, ctx) {
             </a>`}
           </div>
           <div class="ov-findings">
-            ${renderFindings([...sc.st.findings, ...(song.instrumental ? [] : sc.ly.findings)].filter((f) => f.level === 'error' || f.level === 'warn'), { showPass: false, limit: 5 })}
+            ${renderFindings([...sc.st.findings, ...(song.instrumental ? [] : sc.ly.findings), ...sc.setFindings.filter((f) => f.level === 'error')].filter((f) => f.level === 'error' || f.level === 'warn'), { showPass: false, limit: 5 })}
           </div>
         </section>
 

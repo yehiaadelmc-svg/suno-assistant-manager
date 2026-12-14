@@ -2,6 +2,7 @@ import { getState, toggleFavorite } from '../store.js';
 import { t, num } from '../i18n.js';
 import { esc, icon, copyText, debounce } from '../ui.js';
 import { loadLibrary, routeForPrompt, flagsForPrompt } from '../data/library.js';
+import { LIMITS } from '../engine/knowledge.js';
 import { openNewSongModal } from './shared.js';
 
 const PAGE = 30;
@@ -84,7 +85,7 @@ export function render(root, params) {
 
   const card = (p, favs) => {
     const c = lib.catMap[p.cat];
-    const tone = p.chars >= 385 && p.chars <= 650 ? 'green' : p.chars > 1000 ? 'red' : '';
+    const tone = p.chars >= LIMITS.styleMin && p.chars <= LIMITS.styleIdeal ? 'green' : p.chars > LIMITS.styleMax ? 'red' : '';
     return `<article class="prompt-card" data-id="${p.id}">
       <header class="row-between"><h3 dir="auto">${esc(p.title)}</h3>
         <button class="icon-btn ${favs.has(p.id) ? 'on' : ''}" data-act="fav" type="button" id="lib-fav-${p.id}" aria-pressed="${favs.has(p.id)}" title="${t('Favorite', 'مفضلة')}">${icon('star')}</button></header>

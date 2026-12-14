@@ -4,6 +4,7 @@ import { t, L } from '../i18n.js';
 import { esc, icon, openModal, levelIcon, scoreTone, toast } from '../ui.js';
 import { analyzeStyle, applyStyleFix } from '../engine/styleLint.js';
 import { analyzeLyrics } from '../engine/lyricsLint.js';
+import { lintSettings } from '../engine/advisor.js';
 
 export const LANGS = [
   { id: 'ar-eg', en: 'Egyptian Arabic', ar: 'مصري' },
@@ -27,10 +28,14 @@ export const MODES = [
 
 export const label = (list, id) => { const x = list.find((i) => i.id === id); return x ? t(x.en, x.ar) : id; };
 
+export const styleLintCtx = (song) => ({ route: song.route, voiceAttached: song.voiceAttached, instrumental: song.instrumental, karaoke: song.karaoke });
+export const lyricsLintCtx = (song) => ({ mode: song.mode, instrumental: song.instrumental || song.karaoke, duet: song.duet });
+
 export function songScores(song) {
-  const st = analyzeStyle(song.style, song.exclude, { route: song.route, voiceAttached: song.voiceAttached, instrumental: song.instrumental, karaoke: song.karaoke });
-  const ly = analyzeLyrics(song.lyrics, { mode: song.mode, instrumental: song.instrumental || song.karaoke, duet: song.duet });
-  return { style: song.style ? st.score : null, lyrics: song.lyrics ? ly.score : null, st, ly };
+  const st = analyzeStyle(song.style, song.exclude, styleLintCtx(song));
+  const ly = analyzeLyrics(song.lyrics, lyricsLintCtx(song));
+  const setFindings = lintSettings(song);
+  return { style: song.style ? st.score : null, lyrics: song.lyrics ? ly.score : null, st, ly, setFindings };
 }
 
 export function detectPipeline(song, sc = songScores(song)) {

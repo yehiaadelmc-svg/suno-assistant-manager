@@ -33,6 +33,14 @@ export const MODELS = {
   },
 };
 
+export const VARIETY_TIERS = [
+  { v: 0, en: 'Off', ar: 'مغلق', code: 'Off (0)' },
+  { v: 1, en: 'Low', ar: 'منخفض', code: 'Low (1)' },
+  { v: 2, en: 'Normal', ar: 'عادي', code: 'Normal (2)' },
+  { v: 3, en: 'High', ar: 'مرتفع', code: 'High (3)' },
+  { v: 4, en: 'Max', ar: 'أقصى', code: 'Max (4)' },
+];
+
 export const COSTS = { press: 10, pressMax: 20, customModel: 100 };
 
 export const PLANS = {

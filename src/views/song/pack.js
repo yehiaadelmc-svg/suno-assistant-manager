@@ -1,17 +1,15 @@
 import { patchSong } from '../../store.js';
 import { t, num } from '../../i18n.js';
 import { esc, icon, copyText, download } from '../../ui.js';
-import { MODELS } from '../../engine/knowledge.js';
+import { MODELS, LIMITS, VARIETY_TIERS } from '../../engine/knowledge.js';
 import { songScores, counts, renderFindings, bindStyleFixes, label, LANGS, ROUTES } from '../shared.js';
-
-const VARIETY_LABEL = ['Off (0)', 'Low (1)', 'Normal (2)', 'High (3)', 'Max (4)'];
 
 function settingsLines(song) {
   const s = song.settings;
   return [
     `Mode: Custom`,
     `Model: ${MODELS[s.model]?.name || s.model}`,
-    `Variety: ${VARIETY_LABEL[Number(s.variety)] || s.variety}`,
+    `Variety: ${VARIETY_TIERS[Number(s.variety)]?.code || s.variety}`,
     `Max Mode: ${s.maxMode ? 'On' : 'Off'}`,
     `Style Influence: ${s.styleInf ?? '—'}%`,
     `Weirdness: ${s.weirdness ?? '—'}%`,
@@ -39,16 +37,18 @@ export function render(root, song, ctx) {
     sc = songScores(song);
     const sC = counts(sc.st.findings);
     const lC = counts(sc.ly.findings);
-    const errors = (sC.error || 0) + (song.instrumental ? 0 : lC.error || 0);
-    const warns = (sC.warn || 0) + (song.instrumental ? 0 : lC.warn || 0);
+    const setC = counts(sc.setFindings);
+    const errors = (sC.error || 0) + (song.instrumental ? 0 : lC.error || 0) + (setC.error || 0);
+    const warns = (sC.warn || 0) + (song.instrumental ? 0 : lC.warn || 0) + (setC.warn || 0);
     const lines = settingsLines(song);
     const blocks = [
       { id: 'title', en: 'Song Title', ar: 'عنوان الأغنية', text: song.title || '', rtl: true },
-      { id: 'style', en: 'Style of Music', ar: 'صندوق الأسلوب', text: song.style, meta: `${num(song.style.length)} / 1000` },
+      { id: 'style', en: 'Style of Music', ar: 'صندوق الأسلوب', text: song.style, meta: `${num(song.style.length)} / ${num(LIMITS.styleMax)}` },
       { id: 'exclude', en: 'Exclude Styles', ar: 'الاستبعادات', text: song.exclude },
-      ...(song.instrumental ? [] : [{ id: 'lyrics', en: 'Lyrics', ar: 'الكلمات', text: song.lyrics, rtl: true, meta: `${num(song.lyrics.length)} / 5000` }]),
+      ...(song.instrumental ? [] : [{ id: 'lyrics', en: 'Lyrics', ar: 'الكلمات', text: song.lyrics, rtl: true, meta: `${num(song.lyrics.length)} / ${num(LIMITS.lyricsMax)}` }]),
     ];
     byId = Object.fromEntries(blocks.map((b) => [b.id, b]));
+    const issueList = [...sc.st.findings, ...(song.instrumental ? [] : sc.ly.findings), ...sc.setFindings].filter((f) => f.level === 'error' || f.level === 'warn');
 
     root.innerHTML = `
     <div class="pack-layout">
@@ -63,7 +63,7 @@ export function render(root, song, ctx) {
           <button class="btn btn-ghost" id="pk-txt" type="button">${icon('download')}.txt</button>
           <button class="btn btn-ghost" id="pk-json" type="button">${icon('download')}.json</button>
         </div>
-        ${errors || warns ? `<details class="pf-details"><summary id="pk-toggle-issues">${t('Show issues', 'اعرض المشكلات')}</summary>${renderFindings([...sc.st.findings, ...(song.instrumental ? [] : sc.ly.findings)].filter((f) => f.level === 'error' || f.level === 'warn'), { showPass: false })}</details>` : ''}
+        ${errors || warns ? `<details class="pf-details"><summary id="pk-toggle-issues">${t('Show issues', 'اعرض المشكلات')}</summary>${renderFindings(issueList, { showPass: false })}</details>` : ''}
       </section>
 
       <div class="pack-grid">

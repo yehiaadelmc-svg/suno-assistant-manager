@@ -3,21 +3,19 @@ import { t, L, num } from '../../i18n.js';
 import { esc, icon, copyText, toast, openModal, debounce } from '../../ui.js';
 import { SLOTS, LIMITS, FIREWALL_EXCLUDES, KARAOKE_EXCLUDES } from '../../engine/knowledge.js';
 import { analyzeStyle, applyStyleFix, mergeExclude, composeSlots, splitExclude } from '../../engine/styleLint.js';
-import { renderFindings, scoreRing } from '../shared.js';
+import { renderFindings, scoreRing, styleLintCtx } from '../shared.js';
 import { openLibraryPicker } from '../libraryPicker.js';
 import { aiReady, draftStyle } from '../../ai.js';
 
 const COMMON_EXCLUDES = ['autotune', 'harsh distortion', 'muddy low-mids', 'EDM drop', 'trap hi-hats', 'lo-fi hiss', 'harsh clipping', 'mumble', 'spoken word'];
 
 export function render(root, song, ctx) {
-  const ctxOf = () => ({ route: song.route, voiceAttached: song.voiceAttached, instrumental: song.instrumental, karaoke: song.karaoke });
-
   root.innerHTML = `
   <div class="style-layout">
     <div class="stack">
       <section class="card" aria-labelledby="st-h">
         <div class="card-head">
-          <div><h2 id="st-h">${icon('sliders')}${t('Style of Music', 'صندوق الأسلوب')}</h2><p class="card-sub">${t('Custom Mode · 385–650 characters · weight decays left to right', 'Custom Mode · ٣٨٥–٦٥٠ حرفاً · الوزن يتناقص من اليسار لليمين')}</p></div>
+          <div><h2 id="st-h">${icon('sliders')}${t('Style of Music', 'صندوق الأسلوب')}</h2><p class="card-sub">${t(`Custom Mode · ${LIMITS.styleMin}–${LIMITS.styleIdeal} characters · weight decays left to right`, `Custom Mode · ${num(LIMITS.styleMin)}–${num(LIMITS.styleIdeal)} حرفاً · الوزن يتناقص من اليسار لليمين`)}</p></div>
           <div class="row">
             <button class="btn btn-sm btn-ghost" id="st-library" type="button">${icon('library')}${t('Library', 'المكتبة')}</button>
             <button class="btn btn-sm btn-ghost" id="st-ai" type="button">${icon('sparkle')}${t('AI draft', 'مسودة بالذكاء')}</button>
@@ -29,9 +27,9 @@ export function render(root, song, ctx) {
           <div class="meter" id="st-meter" aria-hidden="true">
             <span class="zone" style="inset-inline-start:${(LIMITS.styleMin / LIMITS.styleMax) * 100}%; width:${((LIMITS.styleIdeal - LIMITS.styleMin) / LIMITS.styleMax) * 100}%"></span>
             <span class="fill" id="st-fill"></span>
-            <span class="tick" style="inset-inline-start:12%"></span>
+            <span class="tick" style="inset-inline-start:${(LIMITS.styleFloor / LIMITS.styleMax) * 100}%"></span>
           </div>
-          <div class="meter-labels"><span>0</span><span>120</span><span>385</span><span>650</span><span>1000</span></div>
+          <div class="meter-labels"><span>0</span><span>${LIMITS.styleFloor}</span><span>${LIMITS.styleMin}</span><span>${LIMITS.styleIdeal}</span><span>${LIMITS.styleMax}</span></div>
         </div>
         <div class="front-window" id="st-front" dir="ltr"></div>
         <div class="row quick-fixes">
@@ -93,13 +91,13 @@ export function render(root, song, ctx) {
   const exEl = root.querySelector('#st-exclude');
 
   const analyze = () => {
-    const res = analyzeStyle(styleEl.value, exEl.value, ctxOf());
+    const res = analyzeStyle(styleEl.value, exEl.value, styleLintCtx(song));
     const chars = styleEl.value.trim().length;
     const fill = root.querySelector('#st-fill');
     fill.style.width = `${Math.min(100, (chars / LIMITS.styleMax) * 100)}%`;
     fill.className = `fill ${chars >= LIMITS.styleMin && chars <= LIMITS.styleIdeal ? 'ok' : chars > LIMITS.styleIdeal ? 'over' : ''}`;
     const v = styleEl.value.trim();
-    root.querySelector('#st-front').innerHTML = v ? `<mark title="${t('First 120 characters — highest attention weight', 'أول ١٢٠ حرفاً — أعلى وزن انتباه')}">${esc(v.slice(0, 120))}</mark>${esc(v.slice(120, 260))}${v.length > 260 ? '…' : ''}` : `<span class="faint">${t('The first 120 characters will be highlighted here — keep genre and voice inside.', 'ستظهر أول ١٢٠ حرفاً مظللة هنا — أبقِ النوع والصوت داخلها.')}</span>`;
+    root.querySelector('#st-front').innerHTML = v ? `<mark title="${t(`First ${LIMITS.styleFloor} characters — highest attention weight`, `أول ${num(LIMITS.styleFloor)} حرفاً — أعلى وزن انتباه`)}">${esc(v.slice(0, LIMITS.styleFloor))}</mark>${esc(v.slice(LIMITS.styleFloor, 260))}${v.length > 260 ? '…' : ''}` : `<span class="faint">${t(`The first ${LIMITS.styleFloor} characters will be highlighted here — keep genre and voice inside.`, `ستظهر أول ${num(LIMITS.styleFloor)} حرفاً مظللة هنا — أبقِ النوع والصوت داخلها.`)}</span>`;
     root.querySelector('#st-score').innerHTML = scoreRing(v ? res.score : null, false, t('score', 'النتيجة'));
     const m = res.metrics;
     root.querySelector('#st-metrics').innerHTML = `
@@ -206,7 +204,7 @@ function openAiDraft(song, onApply) {
         out.innerHTML = `<div class="row ai-wait"><span class="spinner"></span><span class="muted">${t('Drafting with Gemini…', 'جارٍ الكتابة عبر Gemini…')}</span></div>`;
         try {
           result = await draftStyle({ idea, route: song.route, voiceAttached: song.voiceAttached, instrumental: song.instrumental, karaoke: song.karaoke });
-          const res = analyzeStyle(result.style, result.exclude, { route: song.route, voiceAttached: song.voiceAttached, instrumental: song.instrumental, karaoke: song.karaoke });
+          const res = analyzeStyle(result.style, result.exclude, styleLintCtx(song));
           out.innerHTML = `
             <div class="copy-block"><div class="copy-head"><span class="eyebrow">Style · ${num(result.style.length)} · ${t('score', 'النتيجة')} ${num(res.score)}</span></div><pre>${esc(result.style)}</pre></div>
             <div class="copy-block"><div class="copy-head"><span class="eyebrow">Exclude Styles</span></div><pre>${esc(result.exclude)}</pre></div>

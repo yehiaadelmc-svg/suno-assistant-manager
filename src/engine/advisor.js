@@ -1,5 +1,5 @@
 // Settings advisor — maps a production goal to the guide's slider and gate rules.
-import { COSTS } from './knowledge.js';
+import { COSTS, LOW_LOAD_UTC } from './knowledge.js';
 
 export const GOALS = [
   { id: 'final', label: { en: 'Final master', ar: 'نسخة ماستر نهائية' }, desc: { en: 'Engineered blueprint, release-ready render', ar: 'مخطط مهندَس وتوليد جاهز للإصدار' } },
@@ -106,18 +106,40 @@ export function advise({ goal = 'final', family = 'polished', minutes = 3.5, div
   return r;
 }
 
-export function isLowLoadNow(date = new Date()) {
-  const h = date.getUTCHours() + date.getUTCMinutes() / 60;
-  return h >= 6 && h < 11;
-}
-
 export function nextLowLoad(date = new Date()) {
   const d = new Date(date);
-  const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 6, 0, 0));
-  const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 11, 0, 0));
+  const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), LOW_LOAD_UTC.start, 0, 0));
+  const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), LOW_LOAD_UTC.end, 0, 0));
   if (d < start) return { start, end, active: false };
   if (d < end) return { start, end, active: true };
   start.setUTCDate(start.getUTCDate() + 1);
   end.setUTCDate(end.getUTCDate() + 1);
   return { start, end, active: false };
+}
+
+export function lintSettings(song, rec = null) {
+  const st = song.settings || {};
+  const findings = [];
+  const add = (level, id, en, ar) => findings.push({ level, id, msg: { en, ar } });
+
+  if (Number(st.variety) > 0) add('warn', 'set-variety', 'Variety above Off rewrites your Style Box behind the scenes and causes melodic drift in covers.', 'Variety فوق Off يعيد كتابة صندوق الأسلوب خلف الكواليس ويسبب انجراف اللحن في الأغلفة.');
+  if (st.model === 'v6-mini' && st.goal !== 'draft') add('error', 'set-mini', 'v6-mini is for prosody drafts only — never for a commercial final.', 'v6-mini لمسودات الوزن فقط — لا يُعتمد للإصدار النهائي.');
+  if (st.model === 'v6-wild' && !st.duration) add('warn', 'set-wild-dur', 'v6-wild length is volatile (~50 s → ~7 min). Lock a Custom Duration and end the lyrics with [End].', 'مدة v6-wild متقلبة (~٥٠ ثانية ← ~٧ دقائق). اقفل Custom Duration واختم الكلمات بـ [End].');
+  if (st.model === 'v6' && !st.duration && st.goal === 'final') add('info', 'set-v6-dur', 'v6 on Duration: Auto tends to drift slow — set a Custom Duration a little longer than your target.', 'v6 على Duration: Auto يميل للبطء — اضبط Custom Duration أطول قليلاً من هدفك.');
+
+  const dur = (st.duration || '').trim();
+  if (dur) {
+    const m = dur.match(/^(\d{1,2}):(\d{2})$/);
+    if (!m || Number(m[2]) >= 60) add('error', 'set-dur-fmt', 'Duration must be valid m:ss with seconds 00–59 (e.g. 4:15).', 'يجب أن تكون المدة بصيغة د:ث صحيحة بثوانٍ بين 00 و59 (مثلاً 4:15).');
+    else if (Number(m[1]) * 60 + Number(m[2]) > 360) add('error', 'set-dur-max', 'Custom Duration is capped at 6:00 (some web UIs stop at 5:00).', 'الحد الأقصى لـ Custom Duration هو 6:00 (بعض الواجهات تتوقف عند 5:00).');
+  }
+
+  if (song.voiceAttached && st.audioInf != null && st.audioInf < 75) add('warn', 'set-voice-audio', 'With a saved Voice, keep Audio Influence around 75–85% to stop drift.', 'مع بصمة Voice أبقِ Audio Influence بين 75–85٪ لمنع الانجراف.');
+  if (st.weirdness > 90) add('warn', 'set-weird', 'Weirdness above 90% usually collapses structure.', 'Weirdness فوق ٩٠٪ يفكك الهيكل غالباً.');
+  if (song.karaoke && !st.maxMode) add('info', 'set-karaoke-max', 'Minus-one beds benefit from Max Mode for a clean, open midrange.', 'مسارات المرافقة تستفيد من Max Mode لمنتصف ترددي نقي ومفتوح.');
+  if (rec) {
+    const out = (k, r) => r && st[k] != null && (st[k] < r[0] || st[k] > r[1]);
+    if (out('styleInf', rec.style) || out('weirdness', rec.weird) || out('audioInf', rec.audio)) add('info', 'set-band', 'Some sliders sit outside the recommended band (shaded). That is fine if deliberate — change one variable per pass.', 'بعض المؤشرات خارج النطاق المقترح (المظلل). لا بأس إن كان متعمداً — غيّر متغيراً واحداً في كل تمريرة.');
+  }
+  return findings;
 }

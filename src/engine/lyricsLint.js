@@ -44,6 +44,51 @@ export function parseSections(text) {
   return sections;
 }
 
+function lintSungLines(sung, sections, add) {
+  let capsHits = 0;
+  let arabiziLines = 0;
+  let mixedLines = 0;
+  let digitLines = 0;
+  let commaEnd = 0;
+  let parenDirective = 0;
+  sung.forEach(({ l, i }) => {
+    const parens = l.match(/\(([^)]*)\)/g) || [];
+    parens.forEach((p) => {
+      if (DIRECTIVE_WORDS.some((w) => new RegExp(`\\b${w}`, 'i').test(p))) { parenDirective++; if (parenDirective <= 3) add('error', 'paren', `Line ${i + 1}: ${p} will be sung literally — put directions in [ ] only.`, `السطر ${i + 1}: ${p} سيُغنّى حرفياً — ضع التوجيهات داخل [ ] فقط.`, i); }
+    });
+    if (/[0-9\u0660-\u0669\u06F0-\u06F9]/.test(l)) { digitLines++; if (digitLines <= 3) add('warn', 'digits', `Line ${i + 1}: spell numbers out in letters (e.g. “twenty-four seven”, «ميت»).`, `السطر ${i + 1}: اكتب الأرقام بالحروف (مثل twenty-four seven و«ميت»).`, i); }
+    if (/,\s*$|،\s*$/.test(l)) commaEnd++;
+    const caps = (l.match(/\b[A-Z]{3,}\b/g) || []).filter((w) => !['MC', 'DJ'].includes(w));
+    capsHits += caps.length;
+    const latinWords = (l.match(/[A-Za-z][A-Za-z0-9']*/g) || []);
+    if (latinWords.some((w) => /[a-z][2357983]|[2357983][a-z]/i.test(w))) arabiziLines++;
+    else if (isArabic(l) && latinWords.length) mixedLines++;
+    if (/~[.!…]|[.!?]{3,}~|~{2,}/.test(l)) add('info', 'marks', `Line ${i + 1}: more than two marks on one word confuses the note-length predictor.`, `السطر ${i + 1}: أكثر من رمزين على كلمة واحدة يربك متنبئ مدة النغمة.`, i);
+  });
+  if (parenDirective > 3) add('error', 'paren-more', `${parenDirective - 3} more parenthetical directions will be sung.`, `${parenDirective - 3} توجيهات أخرى بين أقواس هلالية ستُغنّى.`);
+  if (digitLines > 3) add('warn', 'digits-more', `${digitLines} lines contain digits.`, `${digitLines} أسطر تحتوي أرقاماً.`);
+  if (commaEnd) add('warn', 'comma-end', `${commaEnd} line(s) end with a comma — that causes stuttering. End with nothing, a period or an ellipsis.`, `${commaEnd} سطر ينتهي بفاصلة — يسبب تلعثماً. اختم بلا شيء أو بنقطة أو بنقاط.`);
+  if (capsHits > 3 * Math.max(1, sections.length)) add('warn', 'caps', `${capsHits} ALL-CAPS words — keep 1–3 per section or the loudness flattens.`, `${capsHits} كلمة بأحرف كبيرة — أبقِ ١–٣ لكل قسم وإلا تسطحت الجهارة.`);
+  if (arabiziLines) add('warn', 'arabizi', `${arabiziLines} line(s) in Arabizi (e.g. “3nek”) — the engine splits them into English phonemes. Write Arabic in Arabic script.`, `${arabiziLines} سطر بالعربيزي (مثل 3nek) — يفككها المحرك إلى فونيمات إنجليزية. اكتب العربية بالخط العربي.`);
+  if (mixedLines) add('info', 'mixed', `${mixedLines} line(s) mix Arabic and Latin script — keep each language in its own section.`, `${mixedLines} سطر يمزج العربية واللاتينية — افصل كل لغة في قسم مستقل.`);
+}
+
+function buildTimeline(sections) {
+  const items = sections.map((s) => {
+    const isBreak = BREAK_RE.test(s.tag || '');
+    const units = Math.max(s.lines.length, isBreak ? 2 : 0.5);
+    return { name: s.name, tag: s.tag, lines: s.lines.length, words: s.lines.reduce((n, l) => n + wordsOf(l).length, 0), isBreak, units, startPct: 0, widthPct: 0 };
+  });
+  const totalUnits = Math.max(1, items.reduce((n, x) => n + x.units, 0));
+  let offset = 0;
+  for (const item of items) {
+    item.startPct = offset / totalUnits;
+    item.widthPct = item.units / totalUnits;
+    offset += item.units;
+  }
+  return items;
+}
+
 export function analyzeLyrics(text, ctx = {}) {
   const src = text || '';
   const findings = [];
@@ -51,7 +96,7 @@ export function analyzeLyrics(text, ctx = {}) {
   const rawLines = src.split(/\r?\n/);
   const sections = parseSections(src);
   const sung = rawLines.map((l, i) => ({ l: l.trim(), i })).filter((x) => x.l && !isTag(x.l));
-  const wordCount = sung.reduce((s, x) => s + wordsOf(x.l.replace(/\([^)]*\)/g, (m) => m)).length, 0);
+  const wordCount = sung.reduce((s, x) => s + wordsOf(x.l).length, 0);
   const chars = src.length;
   const mode = ctx.mode || 'standard';
   const [wMin, wMax] = mode === 'hiphop' ? [LIMITS.hiphopMin, LIMITS.hiphopMax] : [LIMITS.wordsMin, LIMITS.wordsMax];
@@ -97,33 +142,7 @@ export function analyzeLyrics(text, ctx = {}) {
   const tagCount = rawLines.filter((l) => isTag(l.trim())).length;
   if (!tagCount && sung.length) add('warn', 'no-tags', 'No section tags — the engine may run straight through section breaks.', 'لا توجد وسوم أقسام — قد يعبر المحرك فوق فواصل الأقسام.');
 
-  // Sung-line hygiene
-  let capsHits = 0;
-  let arabiziLines = 0;
-  let mixedLines = 0;
-  let digitLines = 0;
-  let commaEnd = 0;
-  let parenDirective = 0;
-  sung.forEach(({ l, i }) => {
-    const parens = l.match(/\(([^)]*)\)/g) || [];
-    parens.forEach((p) => {
-      if (DIRECTIVE_WORDS.some((w) => new RegExp(`\\b${w}`, 'i').test(p))) { parenDirective++; if (parenDirective <= 3) add('error', 'paren', `Line ${i + 1}: ${p} will be sung literally — put directions in [ ] only.`, `السطر ${i + 1}: ${p} سيُغنّى حرفياً — ضع التوجيهات داخل [ ] فقط.`, i); }
-    });
-    if (/[0-9\u0660-\u0669\u06F0-\u06F9]/.test(l)) { digitLines++; if (digitLines <= 3) add('warn', 'digits', `Line ${i + 1}: spell numbers out in letters (e.g. “twenty-four seven”, «ميت»).`, `السطر ${i + 1}: اكتب الأرقام بالحروف (مثل twenty-four seven و«ميت»).`, i); }
-    if (/,\s*$|،\s*$/.test(l)) commaEnd++;
-    const caps = (l.match(/\b[A-Z]{3,}\b/g) || []).filter((w) => !['MC', 'DJ'].includes(w));
-    capsHits += caps.length;
-    const latinWords = (l.match(/[A-Za-z][A-Za-z0-9']*/g) || []);
-    if (latinWords.some((w) => /[a-z][2357983]|[2357983][a-z]/i.test(w))) arabiziLines++;
-    else if (isArabic(l) && latinWords.length) mixedLines++;
-    if (/~[.!…]|[.!?]{3,}~|~{2,}/.test(l)) add('info', 'marks', `Line ${i + 1}: more than two marks on one word confuses the note-length predictor.`, `السطر ${i + 1}: أكثر من رمزين على كلمة واحدة يربك متنبئ مدة النغمة.`, i);
-  });
-  if (parenDirective > 3) add('error', 'paren-more', `${parenDirective - 3} more parenthetical directions will be sung.`, `${parenDirective - 3} توجيهات أخرى بين أقواس هلالية ستُغنّى.`);
-  if (digitLines > 3) add('warn', 'digits-more', `${digitLines} lines contain digits.`, `${digitLines} أسطر تحتوي أرقاماً.`);
-  if (commaEnd) add('warn', 'comma-end', `${commaEnd} line(s) end with a comma — that causes stuttering. End with nothing, a period or an ellipsis.`, `${commaEnd} سطر ينتهي بفاصلة — يسبب تلعثماً. اختم بلا شيء أو بنقطة أو بنقاط.`);
-  if (capsHits > 3 * Math.max(1, sections.length)) add('warn', 'caps', `${capsHits} ALL-CAPS words — keep 1–3 per section or the loudness flattens.`, `${capsHits} كلمة بأحرف كبيرة — أبقِ ١–٣ لكل قسم وإلا تسطحت الجهارة.`);
-  if (arabiziLines) add('warn', 'arabizi', `${arabiziLines} line(s) in Arabizi (e.g. “3nek”) — the engine splits them into English phonemes. Write Arabic in Arabic script.`, `${arabiziLines} سطر بالعربيزي (مثل 3nek) — يفككها المحرك إلى فونيمات إنجليزية. اكتب العربية بالخط العربي.`);
-  if (mixedLines) add('info', 'mixed', `${mixedLines} line(s) mix Arabic and Latin script — keep each language in its own section.`, `${mixedLines} سطر يمزج العربية واللاتينية — افصل كل لغة في قسم مستقل.`);
+  lintSungLines(sung, sections, add);
 
   // Tashkeel balance
   const letters = (src.match(AR_LETTER) || []).length;
@@ -144,18 +163,7 @@ export function analyzeLyrics(text, ctx = {}) {
   if (/\(silence\)|\[fade out\]\s*\[end\]/i.test(src)) add('warn', 'end-stack', 'Stacking [Fade Out] [End] (Silence) may make the singer pronounce “Silence”.', 'تكديس [Fade Out] [End] (Silence) قد يدفع المغني لنطق كلمة Silence.');
 
   // Instrumental break position + emptiness
-  let cumulative = 0;
-  const totalLines = Math.max(1, sung.length);
-  const timeline = sections.map((s) => {
-    const startPct = cumulative / totalLines;
-    cumulative += Math.max(s.lines.length, BREAK_RE.test(s.tag || '') ? 2 : 0.5);
-    return { name: s.name, tag: s.tag, lines: s.lines.length, words: s.lines.reduce((n, l) => n + wordsOf(l).length, 0), startPct, isBreak: BREAK_RE.test(s.tag || '') };
-  });
-  const totalUnits = Math.max(1, cumulative);
-  timeline.forEach((t, idx) => {
-    t.startPct = (timeline.slice(0, idx).reduce((n, x) => n + Math.max(x.lines, x.isBreak ? 2 : 0.5), 0)) / totalUnits;
-    t.widthPct = Math.max(t.lines, t.isBreak ? 2 : 0.5) / totalUnits;
-  });
+  const timeline = buildTimeline(sections);
   const brk = timeline.find((t) => t.isBreak);
   if (brk) {
     if (brk.startPct > 0.75) add('warn', 'break-late', `Instrumental break starts at ~${Math.round(brk.startPct * 100)}% — place it before 75% so the final chorus returns at full height.`, `الفاصل الموسيقي يبدأ عند ~${Math.round(brk.startPct * 100)}٪ — ضعه قبل ٧٥٪ لتعود اللازمة الأخيرة بكامل ذروتها.`);

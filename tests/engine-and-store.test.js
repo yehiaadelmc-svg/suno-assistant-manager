@@ -17,7 +17,7 @@ if (!globalThis.navigator) globalThis.navigator = { language: 'en-US' };
 
 const { analyzeStyle, applyStyleFix, moveNegations, appendSpectral, composeSlots } = await import('../src/engine/styleLint.js');
 const { analyzeLyrics, stripLineEndCommas, ensureEnd, stripFullTashkeel } = await import('../src/engine/lyricsLint.js');
-const { advise, nextLowLoad } = await import('../src/engine/advisor.js');
+const { advise, nextLowLoad, lintSettings } = await import('../src/engine/advisor.js');
 const store = await import('../src/store.js');
 
 test('analyzeStyle scores demo song cleanly and flags firewall/negation defects', () => {
@@ -72,6 +72,14 @@ test('advise routes models, gates, and low-load UTC window', () => {
   assert.equal(open.active, true);
   const closed = nextLowLoad(new Date('2026-12-14T14:00:00Z'));
   assert.equal(closed.active, false);
+
+  const badSet = lintSettings({ voiceAttached: true, karaoke: false, settings: { goal: 'final', model: 'v6-mini', variety: 2, duration: '4:99', audioInf: 40, weirdness: 95 } });
+  const setIds = new Set(badSet.map((f) => f.id));
+  assert.ok(setIds.has('set-mini'));
+  assert.ok(setIds.has('set-variety'));
+  assert.ok(setIds.has('set-dur-fmt'));
+  assert.ok(setIds.has('set-voice-audio'));
+  assert.ok(setIds.has('set-weird'));
 });
 
 test('store CRUD, take billing, and backup roundtrip preserve songs and omit API key', () => {

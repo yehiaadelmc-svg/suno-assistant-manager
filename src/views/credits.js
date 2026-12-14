@@ -1,7 +1,7 @@
 import { getState, update, budgetSummary, addLedger, removeLedger, getSong } from '../store.js';
 import { t, num, lang } from '../i18n.js';
 import { esc, icon, toast } from '../ui.js';
-import { PLANS, COSTS } from '../engine/knowledge.js';
+import { PLANS, COSTS, LOW_LOAD_UTC } from '../engine/knowledge.js';
 import { nextLowLoad } from '../engine/advisor.js';
 
 const KINDS = {
@@ -143,7 +143,7 @@ export function render(root) {
         <div><span class="eyebrow">UTC</span><b class="mono">${fmt(now, 'UTC')}</b></div>
         <div><span class="eyebrow">${t('Kuwait', 'الكويت')}</span><b class="mono">${fmt(now, 'Asia/Kuwait')}</b></div>
       </div>
-      <div class="day-bar" dir="ltr" aria-hidden="true"><span class="day-band" style="left:${(6 / 24) * 100}%;width:${(5 / 24) * 100}%"></span><span class="day-now" style="left:${(utcH / 24) * 100}%"></span></div>
+      <div class="day-bar" dir="ltr" aria-hidden="true"><span class="day-band" style="left:${(LOW_LOAD_UTC.start / 24) * 100}%;width:${((LOW_LOAD_UTC.end - LOW_LOAD_UTC.start) / 24) * 100}%"></span><span class="day-now" style="left:${(utcH / 24) * 100}%"></span></div>
       <div class="day-labels mono" dir="ltr"><span>00</span><span>06</span><span>12</span><span>18</span><span>24 UTC</span></div>
       <p class="muted small">${w.active ? t(`Closes in ${hh}h ${mm}m (${fmt(w.end)} your time). Render the master now.`, `تُغلق خلال ${num(hh)} س ${num(mm)} د (${fmt(w.end)} بتوقيتك). ولّد الماستر الآن.`) : t(`Opens in ${hh}h ${mm}m — ${fmt(w.start)}–${fmt(w.end)} your time.`, `تفتح خلال ${num(hh)} س ${num(mm)} د — ${fmt(w.start)}–${fmt(w.end)} بتوقيتك.`)}</p>`;
   };
