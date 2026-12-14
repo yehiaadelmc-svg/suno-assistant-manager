@@ -1,0 +1,123 @@
+// Settings advisor — maps a production goal to the guide's slider and gate rules.
+import { COSTS } from './knowledge.js';
+
+export const GOALS = [
+  { id: 'final', label: { en: 'Final master', ar: 'نسخة ماستر نهائية' }, desc: { en: 'Engineered blueprint, release-ready render', ar: 'مخطط مهندَس وتوليد جاهز للإصدار' } },
+  { id: 'draft', label: { en: 'Prosody draft', ar: 'مسودة فحص الوزن' }, desc: { en: 'Test phrasing & pronunciation fast', ar: 'اختبار التقطيع والنطق بسرعة' } },
+  { id: 'cover', label: { en: 'Genre-transfer cover', ar: 'Cover لنقل النوع' }, desc: { en: 'Keep the melody, new genre', ar: 'احفظ اللحن بنوع جديد' } },
+  { id: 'relay', label: { en: 'Wild → v6 relay', ar: 'تتابع Wild ← v6' }, desc: { en: 'Catch soul on wild, polish on v6', ar: 'اقتنص الروح على wild واصقلها على v6' } },
+  { id: 'voice', label: { en: 'My saved Voice', ar: 'بصمة صوتي المحفوظة' }, desc: { en: 'Generate with a Voices fingerprint', ar: 'توليد ببصمة من قائمة Voices' } },
+  { id: 'karaoke', label: { en: 'Minus-one (-1) bed', ar: 'مسار مرافقة (-1)' }, desc: { en: 'Open 1–3 kHz pocket for a live singer', ar: 'نطاق 1–3 kHz مفتوح لمطرب حي' } },
+  { id: 'duet', label: { en: 'Duet', ar: 'ثنائي غنائي' }, desc: { en: 'Two contrasting voices', ar: 'صوتان متباينان' } },
+  { id: 'experimental', label: { en: 'Experimental hybrid', ar: 'هجين تجريبي' }, desc: { en: 'Avant-garde collisions on wild', ar: 'تصادمات طليعية على wild' } },
+];
+
+export const FAMILIES = [
+  { id: 'polished', label: { en: 'Polished / layered', ar: 'مصقول ومتعدد الطبقات' }, hint: { en: 'pop, vocal jazz, neo-soul, dense Arabic lyrics', ar: 'بوب، جاز غنائي، نيو-سول، نصوص عربية كثيفة' } },
+  { id: 'raw', label: { en: 'Raw / organic', ar: 'خام وعضوي' }, hint: { en: 'rock, raw soul, acoustic Gulf ballad', ar: 'روك، سول خام، بالاد خليجي أكوستيك' } },
+  { id: 'heavy', label: { en: 'Heavy / hybrid', ar: 'ثقيل وهجين' }, hint: { en: 'metal, metalcore, wild fusions', ar: 'ميتال، ميتالكور، اندماجات جامحة' } },
+  { id: 'electronic', label: { en: 'Compressed electronic', ar: 'إلكتروني مضغوط' }, hint: { en: 'trap, synthwave, techno, house', ar: 'تراب، سينثويف، تكنو، هاوس' } },
+  { id: 'acoustic', label: { en: 'Live / orchestral', ar: 'حي وأوركسترالي' }, hint: { en: 'acoustic ensembles, strings, choirs', ar: 'فرق أكوستيك، وتريات، كورال' } },
+];
+
+const fmtDur = (sec) => `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}`;
+
+export function advise({ goal = 'final', family = 'polished', minutes = 3.5, divergent = false }) {
+  const r = {
+    model: 'v6', variety: 'Off (0)', maxMode: false, style: [75, 85], weird: [20, 35], audio: null,
+    instrumental: false, duration: null, steps: [], notes: [], warnings: [], passes: 1,
+  };
+  const dur = Math.round(minutes * 60);
+  const long = dur > 120;
+  const L = (en, ar) => ({ en, ar });
+
+  if (family === 'raw') { r.model = 'v6-wild'; r.weird = [10, 30]; r.notes.push(L('Controlled v6-wild paradox: low Weirdness keeps the organic grit without structural collapse.', 'مفارقة v6-wild المنضبطة: Weirdness منخفض يحفظ الخشونة العضوية دون تفكك بنيوي.')); }
+  if (family === 'heavy') { r.model = 'v6-wild'; r.weird = [15, 30]; }
+  if (family === 'electronic') { r.style = [80, 95]; r.weird = [20, 35]; }
+  if (family === 'acoustic') { r.style = [80, 90]; r.weird = [10, 30]; }
+
+  switch (goal) {
+    case 'draft':
+      r.model = 'v6-mini'; r.maxMode = false; r.style = [70, 85]; r.weird = [15, 30];
+      r.notes.push(L('Use a simplified two-sentence brief — you are testing phrasing, not production.', 'استخدم موجزاً مبسطاً من جملتين — أنت تختبر التقطيع لا الإنتاج.'));
+      r.warnings.push(L('Never release v6-mini output commercially.', 'لا تعتمد مخرجات v6-mini للإصدار التجاري.'));
+      break;
+    case 'final':
+      r.maxMode = long && family !== 'electronic';
+      break;
+    case 'cover':
+      r.model = 'v6'; r.maxMode = true; r.audio = [15, 35]; r.style = [80, 90]; r.weird = [15, 35];
+      r.notes.push(L('Low Audio Influence keeps the melody line without carrying over the original drums or flaws.', 'Audio Influence منخفض يحفظ خط اللحن دون نقل طبول أو عيوب التسجيل الأصلي.'));
+      break;
+    case 'relay':
+      r.passes = 2;
+      r.model = 'v6-wild → v6';
+      r.steps.push({ title: L('Pass 1 · v6-wild', 'التمريرة ١ · v6-wild'), settings: ['Variety: Off', 'Weirdness: 10–30%', 'Style: 75–85%', 'Custom Duration', '[End]'] });
+      r.steps.push({ title: L('Pass 2 · Cover on v6', 'التمريرة ٢ · Cover على v6'), settings: ['Max Mode: On', 'Variety: Off', 'Audio: 60–75%', 'Style: 75–85%', 'Weirdness: 10–20%'] });
+      r.maxMode = true; r.audio = [60, 75]; r.style = [75, 85]; r.weird = [10, 20];
+      r.notes.push(L('Preserving all of v6-wild’s grit through the cover can take two attempts.', 'حفظ كامل خشونة v6-wild أثناء التغطية قد يتطلب محاولتين.'));
+      break;
+    case 'voice':
+      r.maxMode = true; r.audio = [75, 95]; r.style = [40, 60]; r.weird = [15, 35];
+      r.warnings.push(L('Remove gender and register words from the Style Box — the Voice carries them.', 'احذف أوصاف الجنس والطبقة من صندوق الأسلوب — البصمة تحملها.'));
+      r.notes.push(L('If the Voice drifts in big choruses: upgrade to Voice (new), Audio 75–85%, or pair with your Custom Model.', 'إذا انجرفت البصمة في اللازمات الكبيرة: رقِّها إلى Voice (new) وAudio 75–85٪ أو ادمجها مع نموذجك المخصص.'));
+      break;
+    case 'karaoke':
+      r.model = 'v6'; r.instrumental = true; r.maxMode = true; r.style = [80, 90]; r.weird = [10, 25];
+      r.notes.push(L('Swap “instrumental” for: accompaniment arrangement, minus-one backing bed, chordal comping only, open melodic center in upper midrange.', 'استبدل instrumental بـ: accompaniment arrangement, minus-one backing bed, chordal comping only, open melodic center in upper midrange.'));
+      r.warnings.push(L('Exclude: lead melody, solos, counter-melodies, vocal-like instrumental hooks. No parentheses in lyrics.', 'استبعد: lead melody, solos, counter-melodies, vocal-like instrumental hooks. ولا أقواس هلالية في الكلمات.'));
+      r.notes.push(L('Rescue plan: generate with a guide vocal, then remove it with Split from Mix in Studio 2.0.', 'خطة الإنقاذ: ولّد بغناء إرشادي ثم احذفه عبر Split from Mix في Studio 2.0.'));
+      break;
+    case 'duet':
+      r.model = 'v6'; r.maxMode = true; r.style = [75, 90]; r.weird = [20, 35];
+      r.notes.push(L('State the relationship in the Style Box: pop duet, male verse, female verse, shared chorus — with radically different timbres.', 'حدد العلاقة في صندوق الأسلوب: pop duet, male verse, female verse, shared chorus — بخامات متباينة جذرياً.'));
+      r.notes.push(L('Safer path: render solo first, then convert via Cover (Max On) or assemble in Studio 2.0.', 'المسار الأضمن: ولّد بصوت مفرد أولاً ثم حوّل عبر Cover (Max On) أو اجمع في Studio 2.0.'));
+      break;
+    case 'experimental':
+      r.model = 'v6-wild'; r.style = [65, 80]; r.weird = family === 'heavy' ? [50, 85] : [35, 65];
+      r.notes.push(L('Weirdness 50–85% is reserved for hybrid exploration or growl/scream vocals; avoid going over 90%.', 'نطاق Weirdness 50–85٪ مخصص للاستكشاف الهجين أو الغناء الحاد؛ تجنب تجاوز ٩٠٪.'));
+      r.notes.push(L('Once you catch lightning, polish the winner via Cover on v6.', 'عندما تقتنص النسخة الاستثنائية، اصقلها عبر Cover على v6.'));
+      break;
+    default: break;
+  }
+
+  if (divergent && goal !== 'cover' && goal !== 'relay') {
+    r.variety = 'High–Max (2–4)';
+    r.warnings.push(L('Variety above 0 rewrites your Style Box behind the scenes — only for deliberate theatrical reinterpretations.', 'Variety فوق الصفر يعيد كتابة صندوق الأسلوب خلف الكواليس — فقط لقراءات مسرحية متعمدة.'));
+  }
+
+  if (r.model.includes('wild') || goal === 'experimental') {
+    r.duration = fmtDur(Math.min(360, dur + 45));
+    r.notes.push(L('v6-wild length is volatile — lock Custom Duration and end the lyrics with [End].', 'مدة v6-wild متقلبة — اقفل Custom Duration واختم الكلمات بـ [End].'));
+  } else if (goal !== 'draft') {
+    r.duration = fmtDur(Math.min(360, dur + 45));
+  }
+  if (dur + 45 > 300) r.warnings.push(L('Docs cap Custom Duration at 6:00; some web UIs stop at 5:00.', 'التوثيق يحدد Custom Duration بـ 6:00، وبعض واجهات الويب تتوقف عند 5:00.'));
+
+  if (family === 'electronic' && r.maxMode && goal !== 'karaoke' && goal !== 'voice' && goal !== 'cover' && goal !== 'duet' && goal !== 'relay') r.maxMode = false;
+  if (family === 'electronic') r.notes.push(L('Max Mode adds almost nothing audible on compressed trap/synthwave/techno — keep it Off to save credits.', 'Max Mode لا يضيف فرقاً مسموعاً في التراب والسينثويف والتكنو المضغوط — أبقِه مغلقاً لتوفير الأرصدة.'));
+  if (r.maxMode && long) r.notes.push(L('Max Mode alone does not stop late-song degradation if the arrangement is crowded — keep the final chorus lean.', 'Max Mode وحده لا يمنع التدهور بعد 2:30 إذا ازدحم التوزيع — أبقِ اللازمة الأخيرة رشيقة.'));
+
+  const perPress = r.maxMode ? COSTS.pressMax : COSTS.press;
+  r.cost = goal === 'relay' ? COSTS.press + COSTS.pressMax : perPress;
+  r.costNote = goal === 'relay'
+    ? L('10 credits (wild pass) + 20 credits (Max cover) — two versions each.', '١٠ أرصدة (تمريرة wild) + ٢٠ رصيداً (Cover بـ Max) — نسختان لكل ضغطة.')
+    : L(`${perPress} credits per press — two versions each. Listen to both before editing the prompt.`, `${perPress} رصيداً لكل ضغطة — نسختان. استمع للنسختين قبل تعديل النص.`);
+  return r;
+}
+
+export function isLowLoadNow(date = new Date()) {
+  const h = date.getUTCHours() + date.getUTCMinutes() / 60;
+  return h >= 6 && h < 11;
+}
+
+export function nextLowLoad(date = new Date()) {
+  const d = new Date(date);
+  const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 6, 0, 0));
+  const end = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 11, 0, 0));
+  if (d < start) return { start, end, active: false };
+  if (d < end) return { start, end, active: true };
+  start.setUTCDate(start.getUTCDate() + 1);
+  end.setUTCDate(end.getUTCDate() + 1);
+  return { start, end, active: false };
+}

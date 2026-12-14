@@ -1,0 +1,100 @@
+// Optional Gemini copilot (Interactions API, REST). The key is the user's own,
+// stored only in this browser's localStorage and sent only to Google.
+import { getState } from './store.js';
+import { SPECTRAL_CLAUSE } from './engine/knowledge.js';
+
+const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
+
+export const aiReady = () => Boolean(getState().settings.aiKey);
+
+function outputText(json) {
+  if (json.output_text) return json.output_text;
+  const steps = json.steps || [];
+  const outs = steps.filter((s) => s.type === 'model_output');
+  const last = outs[outs.length - 1];
+  return (last?.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('');
+}
+
+export async function callGemini({ system, input, schema, maxTokens = 4096, signal }) {
+  const { aiKey, aiModel } = getState().settings;
+  if (!aiKey) throw new Error('NO_KEY');
+  const body = {
+    model: aiModel || 'gemini-4-hydrogen',
+    store: false,
+    system_instruction: system,
+    input,
+    generation_config: { max_output_tokens: maxTokens },
+  };
+  if (schema) body.response_format = { type: 'text', mime_type: 'application/json', schema };
+  const res = await fetch(ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': aiKey, 'Api-Revision': '2026-05-20' },
+    body: JSON.stringify(body),
+    signal,
+  });
+  const json = await res.json().catch(() => ({}));
+  const payload = Array.isArray(json) ? json[0] : json;
+  if (!res.ok || payload.error) throw new Error(payload?.error?.message || `HTTP ${res.status}`);
+  const text = outputText(payload);
+  if (!schema) return text;
+  try {
+    return JSON.parse(text.replace(/^```json\s*|```$/g, ''));
+  } catch {
+    throw new Error('The model returned malformed JSON. Try again.');
+  }
+}
+
+const STYLE_SYSTEM = `You are a Suno v6 production engineer. Write a Style Box ("producer's creative brief") for Suno Custom Mode following these rules exactly:
+- 385–650 characters, 3–6 production sentences separated by semicolons, in English.
+- Six slots in order: (1) precise sub-genre + era/studio anchor (max two sub-influences, never artist names); (2) pulse/groove + bass-kick lock (explicit BPM only for strict grids like house/trap; otherwise describe the pocket); (3) 5D vocal architecture: gender + at least three of register, texture, performance arc, mic placement; (4) 3–5 instruments tied to physical playing verbs, never two lead instruments fighting the singer; (5) sectional energy arc, widening the final chorus through vocal delivery rather than added clutter; (6) end with a v6 spectral compensation clause such as "${SPECTRAL_CLAUSE}".
+- Genre and voice must both appear in the first 120 characters.
+- Never write negations ("no X"), square brackets, DSP numbers (LUFS, dB, ratios, %), timestamps or vague words like emotional/masterpiece.
+- If the vocal is Arabic over a purely Western arrangement, apply the Genre-Slot Firewall: no Arabic/geographic word in the first 100 characters; mention the dialect only inside the vocal slot (e.g. "conversational Egyptian Arabic phrasing"); exclusions must include darbuka, tabla, riq, oriental percussion.
+- If a saved Voice is attached, omit gender and register words.
+- Put all exclusions in "exclude" as 2–5 bare nouns without the word "no".`;
+
+export function draftStyle({ idea, route, voiceAttached, instrumental, karaoke }) {
+  return callGemini({
+    system: STYLE_SYSTEM,
+    input: `Song idea (may be Arabic or English): ${idea}\nRoute: ${route}${voiceAttached ? '\nA saved Voice is attached.' : ''}${instrumental ? '\nInstrumental = On.' : ''}${karaoke ? '\nThis is a minus-one karaoke backing bed: use accompaniment wording, never "instrumental", no solo instruments; exclude lead melody, solos, counter-melodies, vocal-like instrumental hooks.' : ''}`,
+    schema: {
+      type: 'object',
+      properties: {
+        slots: {
+          type: 'object',
+          properties: { identity: { type: 'string' }, pulse: { type: 'string' }, vocal: { type: 'string' }, players: { type: 'string' }, arc: { type: 'string' }, spectral: { type: 'string' } },
+          required: ['identity', 'pulse', 'vocal', 'players', 'arc', 'spectral'],
+        },
+        style: { type: 'string' },
+        exclude: { type: 'string' },
+        rationale: { type: 'string' },
+      },
+      required: ['slots', 'style', 'exclude'],
+    },
+  });
+}
+
+const LYRIC_SYSTEM = `You are a professional Egyptian (Cairene) lyricist and Suno v6 lyric engineer.
+Craft: open with a concrete human micro-scene instead of clichés; each 4-line block is one connected thought with cause and effect; every pronoun has a clear referent; never twist natural Cairene grammar for a rhyme (negated present verbs with "ما" keep the final "ش"; participles are negated with "مش"); avoid 80s poetic clichés, Fusha particles (لم، لن، سوف) and trendy slang; 3–5 light words per line, singable in one breath; open, natural rhymes.
+Suno formatting rules:
+- Before each section, a compound English tag on its own line preceded by a blank line: [Section | Groove & Scoped Players | Vocal Delivery] — max 3 cues and under 10 words.
+- Write the chorus out in full every time; never [Repeat Chorus].
+- Parentheses ( ) are only for sung backing-vocal echoes, never for directions.
+- Native Arabic script, one dialect throughout, numbers spelled out in letters.
+- Selective tashkeel only: sukun on colloquial consonants and shadda where it sets the meter; never full tashkeel.
+- 220–400 words total; place any [Instrumental Break | ...] before 75% of the song with no lines under it.
+- End with an [Outro - ...] section followed by [End].
+- No comma at the end of a line.`;
+
+export function writeLyrics({ brief, dialect, structure, existing }) {
+  return callGemini({
+    system: LYRIC_SYSTEM,
+    input: `${existing ? `Polish and re-format these lyrics without changing their meaning or voice. Fix Suno formatting issues, add compound tags, apply selective tashkeel, spell out numbers:\n\n${existing}` : `Write a complete song.\nBrief: ${brief}\nDialect: ${dialect}\nStructure: ${structure}`}\n\nReturn only the lyrics with tags — no commentary.`,
+    maxTokens: 6000,
+  });
+}
+
+export async function testKey() {
+  const text = await callGemini({ system: 'Reply with the single word: ready', input: 'ping', maxTokens: 20 });
+  return text.trim();
+}

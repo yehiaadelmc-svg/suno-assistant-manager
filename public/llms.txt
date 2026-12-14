@@ -1,0 +1,12 @@
+# Suno Assistant Manager
+
+> Bilingual (English / Arabic RTL) local-first production desk for engineering Suno v6 and v6-wild songs — Style Box linting, compound meta-tag lyric checks, model & slider settings advisor, take diagnostics, 800-prompt producer library, and credit ledger.
+
+## Core Modules
+
+- **Desk (`#/`)**: Production overview, low-load render window status (06:00–11:00 UTC), prompt of the day, and 10-step closed-loop pipeline.
+- **Songs (`#/songs`)**: Multi-song workspace storing Style Box briefs, Exclude Styles, lyrics, settings, takes, and pipeline progress locally in browser storage.
+- **Prompt Library (`#/library`)**: 800 curated Style Box briefs across 40 genre families from Volumes I & II with recommended Exclude Styles.
+- **Playbook (`#/playbook`)**: Symptom-to-prescription diagnostics, derivative tool selector (Cover, Re-cover, Remaster, Mashup, Inspo, Sample), model cost reference, and Studio 2.0 export & mastering checklist.
+- **Credits (`#/credits`)**: Monthly credit & download runway gauges, live 24-hour UTC/Kuwait low-load render clock, attempt cost calculator, and credit ledger.
+- **Settings (`#/settings`)**: English/Arabic RTL switcher, optional browser-local Gemini API copilot configuration, and JSON backup export/import.
