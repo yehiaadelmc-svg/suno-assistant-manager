@@ -1,5 +1,5 @@
 import { getState, budgetSummary, songProgress } from '../store.js';
-import { t, num, relTime, L } from '../i18n.js';
+import { t, num, relTime, L, locale } from '../i18n.js';
 import { esc, icon, copyText } from '../ui.js';
 import { openNewSongModal, getActiveSongs, songScores, scoreRing, nextStepFor, label, LANGS } from './shared.js';
 import { nextLowLoad } from '../engine/advisor.js';
@@ -12,7 +12,7 @@ export function render(root) {
   const b = budgetSummary();
   const w = nextLowLoad();
   const takes = songs.reduce((n, x) => n + x.versions.length, 0);
-  const fmtT = (d) => d.toLocaleTimeString(s.settings.lang === 'ar' ? 'ar-EG' : [], { hour: 'numeric', minute: '2-digit' });
+  const fmtT = (d) => d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
   const hour = new Date().getHours();
   const greet = hour < 12 ? t('Good morning', 'صباح الخير') : hour < 18 ? t('Good afternoon', 'مساء الخير') : t('Good evening', 'مساء النور');
 
@@ -79,7 +79,9 @@ export function render(root) {
 
   root.querySelector('#home-new-song').addEventListener('click', () => openNewSongModal());
 
+  let alive = true;
   loadLibrary().then((lib) => {
+    if (!alive) return;
     const p = promptOfTheDay(lib);
     const cat = lib.catMap[p.cat];
     const body = root.querySelector('#potd-body');
@@ -95,5 +97,10 @@ export function render(root) {
       </div>`;
     body.querySelector('#potd-copy').addEventListener('click', () => copyText(p.text, t('Prompt', 'الأمر')));
     body.querySelector('#potd-use').addEventListener('click', () => openNewSongModal({ title: p.title, style: p.text, exclude: cat.exclude, sourcePromptId: p.id, route: routeForPrompt(p), ...flagsForPrompt(p) }));
+  }).catch((err) => {
+    if (!alive) return;
+    const body = root.querySelector('#potd-body');
+    if (body) body.innerHTML = `<p class="small red">${esc(t('Could not load prompt library', 'تعذر تحميل مكتبة الأوامر'))}: ${esc(err.message)}</p>`;
   });
+  return () => { alive = false; };
 }

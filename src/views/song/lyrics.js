@@ -3,7 +3,7 @@ import { t, num } from '../../i18n.js';
 import { esc, icon, copyText, toast, openModal, debounce } from '../../ui.js';
 import { TAG_TEMPLATES, LIMITS } from '../../engine/knowledge.js';
 import { analyzeLyrics, stripLineEndCommas, ensureEnd, stripFullTashkeel } from '../../engine/lyricsLint.js';
-import { renderFindings, scoreRing, MODES, LANGS, label, lyricsLintCtx } from '../shared.js';
+import { renderFindings, scoreRing, MODES, LANGS, label, lyricsLintCtx, ensureAiConfigured } from '../shared.js';
 import { aiReady, writeLyrics } from '../../ai.js';
 
 export function render(root, song, ctx) {
@@ -112,16 +112,10 @@ export function render(root, song, ctx) {
 }
 
 function openAiLyricist(song, existing, onApply) {
-  if (!aiReady()) {
-    openModal({
-      title: t('Connect the AI copilot', 'اربط المساعد الذكي'),
-      body: `<p class="muted">${t('Add your Gemini API key in Settings to let the Egyptian master-lyricist draft or polish lyrics. All checks keep working without it.', 'أضف مفتاح Gemini API من الإعدادات ليكتب الشاعر المصري الذكي الكلمات أو ينقحها. كل الفحوصات تعمل بدونه.')}</p>`,
-      actions: [{ label: t('Later', 'لاحقاً') }, { label: t('Open settings', 'افتح الإعدادات'), kind: 'btn-primary', onClick: () => { location.hash = '#/settings'; } }],
-    });
-    return;
-  }
+  if (!ensureAiConfigured(aiReady)) return;
   let output = '';
-  openModal({
+  let reqCtrl = null;
+  const dlg = openModal({
     title: t('AI lyricist', 'الشاعر الذكي'),
     wide: true,
     body: `
@@ -137,31 +131,35 @@ function openAiLyricist(song, existing, onApply) {
       <div id="ai-ly-out"></div>`,
     actions: [
       { label: t('Close', 'إغلاق') },
-      { label: t('Generate', 'توليد'), kind: 'btn-ghost', onClick: async (dlg) => {
-        const mode = dlg.querySelector('#ai-ly-mode .on').dataset.m;
-        const out = dlg.querySelector('#ai-ly-out');
+      { label: t('Generate', 'توليد'), kind: 'btn-ghost', onClick: async (d) => {
+        const mode = d.querySelector('#ai-ly-mode .on').dataset.m;
+        const out = d.querySelector('#ai-ly-out');
+        reqCtrl?.abort();
+        reqCtrl = new AbortController();
         out.innerHTML = `<div class="row ai-wait"><span class="spinner"></span><span class="muted">${t('Writing…', 'جارٍ الكتابة…')}</span></div>`;
         try {
-          output = await writeLyrics(mode === 'polish' ? { existing } : { brief: dlg.querySelector('#ai-ly-brief').value, dialect: dlg.querySelector('#ai-ly-dialect').value, structure: dlg.querySelector('#ai-ly-structure').value });
+          output = await writeLyrics(mode === 'polish' ? { existing, signal: reqCtrl.signal } : { brief: d.querySelector('#ai-ly-brief').value, dialect: d.querySelector('#ai-ly-dialect').value, structure: d.querySelector('#ai-ly-structure').value, signal: reqCtrl.signal });
           output = output.trim().replace(/^```\w*\s*|```$/g, '');
           const res = analyzeLyrics(output, lyricsLintCtx(song));
           out.innerHTML = `<div class="copy-block"><div class="copy-head"><span class="eyebrow">${num(res.metrics.words)} ${t('words', 'كلمة')} · ${t('score', 'النتيجة')} ${num(res.score)}</span></div><pre class="rtl-text" dir="auto">${esc(output)}</pre></div>`;
-          dlg.querySelector('#modal-action-2')?.removeAttribute('disabled');
+          d.querySelector('#modal-action-2')?.removeAttribute('disabled');
         } catch (err) {
+          if (err.name === 'AbortError') return true;
           out.innerHTML = `<div class="finding lv-error"><span class="lv">${icon('x')}</span><span>${esc(err.message)}</span><span></span></div>`;
         }
         return true;
       } },
       { label: t('Replace lyrics', 'استبدل الكلمات'), kind: 'btn-primary', onClick: () => { if (output) { onApply(output); toast(t('Lyrics updated', 'تم تحديث الكلمات')); } else return true; } },
     ],
-    onMount: (dlg) => {
-      dlg.querySelector('#modal-action-2')?.setAttribute('disabled', '');
-      dlg.querySelector('#ai-ly-mode').addEventListener('click', (e) => {
+    onMount: (d) => {
+      d.querySelector('#modal-action-2')?.setAttribute('disabled', '');
+      d.querySelector('#ai-ly-mode').addEventListener('click', (e) => {
         const b = e.target.closest('[data-m]');
         if (!b || b.disabled) return;
-        dlg.querySelectorAll('#ai-ly-mode button').forEach((x) => x.classList.toggle('on', x === b));
-        dlg.querySelector('#ai-ly-write-fields').style.display = b.dataset.m === 'write' ? '' : 'none';
+        d.querySelectorAll('#ai-ly-mode button').forEach((x) => x.classList.toggle('on', x === b));
+        d.querySelector('#ai-ly-write-fields').style.display = b.dataset.m === 'write' ? '' : 'none';
       });
     },
   });
+  dlg.addEventListener('close', () => reqCtrl?.abort(), { once: true });
 }

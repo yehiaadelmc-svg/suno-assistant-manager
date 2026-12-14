@@ -43,7 +43,6 @@ const P = {
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/>',
   external: '<path d="M14 4h6v6M20 4 10 14M19 14v6H4V5h6"/>',
   play: '<path d="M7 4v16l13-8z"/>',
-  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
 };
 
 export const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${P[name] || P.info}</svg>`;
@@ -100,7 +99,9 @@ export function openModal({ title, body, actions = [], wide = false, onMount }) 
     const keep = a.onClick ? await a.onClick(dlg) : false;
     if (keep !== true) dlg.close();
   }));
-  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }, { once: true });
+  const ac = new AbortController();
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); }, { signal: ac.signal });
+  dlg.addEventListener('close', () => ac.abort(), { once: true });
   dlg.showModal();
   onMount?.(dlg);
   return dlg;

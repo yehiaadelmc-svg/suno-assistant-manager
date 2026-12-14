@@ -1,5 +1,5 @@
 import { getState, addVersion, patchVersion, deleteVersion, addLedger } from '../../store.js';
-import { t, L, num, relTime } from '../../i18n.js';
+import { t, L, num, relTime, locale } from '../../i18n.js';
 import { esc, icon, openModal, toast, confirmDialog, debounce } from '../../ui.js';
 import { SYMPTOMS, MODELS, COSTS } from '../../engine/knowledge.js';
 
@@ -53,7 +53,7 @@ export function render(root, song, ctx) {
           <div class="take-id">
             <span class="take-letter">${esc((v.label || '?').slice(0, 2))}</span>
             <div><strong>${esc(v.label || t('Take', 'نسخة'))}</strong>
-              <p class="faint small">${relTime(v.createdAt)} · ${new Date(v.createdAt).toLocaleString(getState().settings.lang === 'ar' ? 'ar-EG' : [], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</p></div>
+              <p class="faint small">${relTime(v.createdAt)} · ${new Date(v.createdAt).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</p></div>
           </div>
           <div class="row take-badges">
             <span class="badge">${esc(MODELS[v.model]?.name || v.model)}</span>

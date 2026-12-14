@@ -3,7 +3,7 @@ import { t, L, num } from '../../i18n.js';
 import { esc, icon, copyText, toast, openModal, debounce } from '../../ui.js';
 import { SLOTS, LIMITS, FIREWALL_EXCLUDES, KARAOKE_EXCLUDES } from '../../engine/knowledge.js';
 import { analyzeStyle, applyStyleFix, mergeExclude, composeSlots, splitExclude } from '../../engine/styleLint.js';
-import { renderFindings, scoreRing, styleLintCtx } from '../shared.js';
+import { renderFindings, scoreRing, styleLintCtx, ensureAiConfigured } from '../shared.js';
 import { openLibraryPicker } from '../libraryPicker.js';
 import { aiReady, draftStyle } from '../../ai.js';
 
@@ -179,16 +179,10 @@ export function render(root, song, ctx) {
 }
 
 function openAiDraft(song, onApply) {
-  if (!aiReady()) {
-    openModal({
-      title: t('Connect the AI copilot', 'اربط المساعد الذكي'),
-      body: `<p class="muted">${t('The copilot uses your own Gemini API key, stored only in this browser. Add it in Settings to draft Style Boxes and lyrics with AI. Every rule check works without it.', 'يستخدم المساعد مفتاح Gemini API الخاص بك ويُحفظ في هذا المتصفح فقط. أضفه من الإعدادات لكتابة صناديق الأسلوب والكلمات بالذكاء الاصطناعي. كل فحوصات القواعد تعمل بدونه.')}</p>`,
-      actions: [{ label: t('Later', 'لاحقاً') }, { label: t('Open settings', 'افتح الإعدادات'), kind: 'btn-primary', onClick: () => { location.hash = '#/settings'; } }],
-    });
-    return;
-  }
+  if (!ensureAiConfigured(aiReady)) return;
   let result = null;
-  openModal({
+  let reqCtrl = null;
+  const dlg = openModal({
     title: t('AI Style Box draft', 'مسودة صندوق الأسلوب بالذكاء'),
     wide: true,
     body: `
@@ -197,26 +191,30 @@ function openAiDraft(song, onApply) {
       <div id="ai-out"></div>`,
     actions: [
       { label: t('Close', 'إغلاق') },
-      { label: `${t('Generate', 'توليد')}`, kind: 'btn-ghost', onClick: async (dlg) => {
-        const out = dlg.querySelector('#ai-out');
-        const idea = dlg.querySelector('#ai-idea').value.trim();
+      { label: `${t('Generate', 'توليد')}`, kind: 'btn-ghost', onClick: async (d) => {
+        const out = d.querySelector('#ai-out');
+        const idea = d.querySelector('#ai-idea').value.trim();
         if (!idea) { toast(t('Describe the song first', 'صِف الأغنية أولاً'), 'err'); return true; }
+        reqCtrl?.abort();
+        reqCtrl = new AbortController();
         out.innerHTML = `<div class="row ai-wait"><span class="spinner"></span><span class="muted">${t('Drafting with Gemini…', 'جارٍ الكتابة عبر Gemini…')}</span></div>`;
         try {
-          result = await draftStyle({ idea, route: song.route, voiceAttached: song.voiceAttached, instrumental: song.instrumental, karaoke: song.karaoke });
+          result = await draftStyle({ idea, route: song.route, voiceAttached: song.voiceAttached, instrumental: song.instrumental, karaoke: song.karaoke, signal: reqCtrl.signal });
           const res = analyzeStyle(result.style, result.exclude, styleLintCtx(song));
           out.innerHTML = `
             <div class="copy-block"><div class="copy-head"><span class="eyebrow">Style · ${num(result.style.length)} · ${t('score', 'النتيجة')} ${num(res.score)}</span></div><pre>${esc(result.style)}</pre></div>
             <div class="copy-block"><div class="copy-head"><span class="eyebrow">Exclude Styles</span></div><pre>${esc(result.exclude)}</pre></div>
             ${result.rationale ? `<p class="muted small">${esc(result.rationale)}</p>` : ''}`;
-          dlg.querySelector('#modal-action-2')?.removeAttribute('disabled');
+          d.querySelector('#modal-action-2')?.removeAttribute('disabled');
         } catch (err) {
+          if (err.name === 'AbortError') return true;
           out.innerHTML = `<div class="finding lv-error"><span class="lv">${icon('x')}</span><span>${esc(err.message)}</span><span></span></div>`;
         }
         return true;
       } },
       { label: t('Apply', 'تطبيق'), kind: 'btn-primary', onClick: () => { if (result) { onApply(result); toast(t('AI draft applied', 'تم تطبيق المسودة')); } else return true; } },
     ],
-    onMount: (dlg) => dlg.querySelector('#modal-action-2')?.setAttribute('disabled', ''),
+    onMount: (d) => d.querySelector('#modal-action-2')?.setAttribute('disabled', ''),
   });
+  dlg.addEventListener('close', () => reqCtrl?.abort(), { once: true });
 }

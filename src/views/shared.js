@@ -136,3 +136,13 @@ export function nextStepFor(song) {
 }
 
 export const getActiveSongs = () => [...getState().songs].sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+
+export function ensureAiConfigured(aiReadyFn) {
+  if (aiReadyFn()) return true;
+  openModal({
+    title: t('Connect the AI copilot', 'اربط المساعد الذكي'),
+    body: `<p class="muted">${t('The copilot uses your own Gemini API key, stored in this browser. Add it in Settings to draft Style Boxes and lyrics with AI. Every rule check works without it.', 'يستخدم المساعد مفتاح Gemini API الخاص بك داخل هذا المتصفح. أضفه من الإعدادات لكتابة صناديق الأسلوب والكلمات بالذكاء الاصطناعي. كل فحوصات القواعد تعمل بدونه.')}</p>`,
+    actions: [{ label: t('Later', 'لاحقاً') }, { label: t('Open settings', 'افتح الإعدادات'), kind: 'btn-primary', onClick: () => { location.hash = '#/settings'; } }],
+  });
+  return false;
+}

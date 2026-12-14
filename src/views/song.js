@@ -74,12 +74,17 @@ export function render(root, params) {
     if (hb) hb.innerHTML = headBadges();
   };
 
+  let alive = true;
   let tabCleanup = null;
   const body = root.querySelector('#song-tab-body');
   tabs[tab]().then((mod) => {
+    if (!alive) return;
     body.innerHTML = '';
     tabCleanup = mod.render(body, song, { refreshBadges });
+  }).catch((err) => {
+    if (!alive) return;
+    body.innerHTML = `<div class="card empty">${icon('alert')}<h2>${t('Could not load this tab', 'تعذر تحميل هذا القسم')}</h2><p class="muted">${esc(err.message)}</p></div>`;
   });
 
-  return () => { if (typeof tabCleanup === 'function') tabCleanup(); };
+  return () => { alive = false; if (typeof tabCleanup === 'function') tabCleanup(); };
 }

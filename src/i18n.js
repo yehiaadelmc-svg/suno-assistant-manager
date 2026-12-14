@@ -4,7 +4,7 @@ let current = 'en';
 const listeners = new Set();
 
 export const lang = () => current;
-export const isRTL = () => current === 'ar';
+export const locale = () => (current === 'ar' ? 'ar-EG' : []);
 
 export function setLang(next) {
   current = next === 'ar' ? 'ar' : 'en';

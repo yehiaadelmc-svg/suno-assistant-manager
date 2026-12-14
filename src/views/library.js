@@ -62,11 +62,14 @@ export function render(root, params) {
   const drawCats = () => {
     const cats = lib.categories.filter((c) => mem.coll === 'all' || mem.coll === 'fav' || c.collection === mem.coll);
     const favs = new Set(getState().favorites);
-    const countFor = (c) => lib.prompts.filter((p) => p.cat === c.id && (mem.coll !== 'fav' || favs.has(p.id))).length;
+    const countsByCat = {};
+    for (const p of lib.prompts) {
+      if (mem.coll !== 'fav' || favs.has(p.id)) countsByCat[p.cat] = (countsByCat[p.cat] || 0) + 1;
+    }
     q('#lib-cats').innerHTML = `
       <button type="button" class="cat-item ${!mem.cat ? 'on' : ''}" data-cat="" id="lib-cat-all"><span>${t('All families', 'كل العائلات')}</span></button>
       ${cats.map((c) => `<button type="button" class="cat-item ${mem.cat === c.id ? 'on' : ''}" data-cat="${c.id}" id="lib-cat-${c.id}" title="${esc(c.name)}">
-        <span class="cat-id mono" dir="ltr">${c.collection === 'A' ? 'I' : 'II'}·${num(c.index)}</span><span class="cat-name" dir="auto">${esc(c.name)}</span><b class="cat-n">${num(countFor(c))}</b></button>`).join('')}`;
+        <span class="cat-id mono" dir="ltr">${c.collection === 'A' ? 'I' : 'II'}·${num(c.index)}</span><span class="cat-name" dir="auto">${esc(c.name)}</span><b class="cat-n">${num(countsByCat[c.id] || 0)}</b></button>`).join('')}`;
   };
 
   const drawInfo = () => {
@@ -111,10 +114,16 @@ export function render(root, params) {
 
   const drawAll = () => { drawCats(); drawInfo(); drawResults(); };
 
+  let alive = true;
   loadLibrary().then((data) => {
+    if (!alive) return;
     lib = data;
     if (mem.cat && !lib.catMap[mem.cat]) mem.cat = '';
     drawAll();
+  }).catch((err) => {
+    if (!alive) return;
+    q('#lib-cats').innerHTML = '';
+    q('#lib-results').innerHTML = `<div class="empty card">${icon('alert')}<p>${esc(t('Could not load prompt library', 'تعذر تحميل مكتبة الأوامر'))}: ${esc(err.message)}</p></div>`;
   });
 
   q('#lib-search').addEventListener('input', debounce((e) => { mem.q = e.target.value.trim(); if (lib) drawResults(); }, 140));
@@ -129,7 +138,7 @@ export function render(root, params) {
   });
   q('#lib-cats').addEventListener('click', (e) => {
     const b = e.target.closest('[data-cat]');
-    if (!b) return;
+    if (!b || !lib) return;
     mem.cat = b.dataset.cat;
     root.querySelectorAll('.cat-item').forEach((x) => x.classList.toggle('on', x === b));
     drawInfo(); drawResults();
@@ -138,7 +147,7 @@ export function render(root, params) {
   q('#lib-more').addEventListener('click', () => { shown += PAGE; drawResults(false); });
   q('#lib-results').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-act]');
-    if (!btn) return;
+    if (!btn || !lib) return;
     const p = lib.prompts.find((x) => x.id === btn.closest('[data-id]').dataset.id);
     if (btn.dataset.act === 'copy') copyText(p.text, t('Prompt', 'الأمر'));
     if (btn.dataset.act === 'fav') {
@@ -153,4 +162,5 @@ export function render(root, params) {
       openNewSongModal({ title: p.title, style: p.text, exclude: c?.exclude || '', sourcePromptId: p.id, route: routeForPrompt(p), ...flagsForPrompt(p) });
     }
   });
+  return () => { alive = false; };
 }

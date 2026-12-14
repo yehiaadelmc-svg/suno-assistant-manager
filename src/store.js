@@ -130,13 +130,18 @@ function load() {
   }
 }
 
-let saveTimer;
+let saveTimer = null;
+function writeNow() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { console.warn('save failed', e); }
+}
 function persist() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { console.warn('save failed', e); }
-  }, 150);
+  saveTimer = setTimeout(() => { saveTimer = null; writeNow(); }, 150);
 }
+export function flushPersist() {
+  if (saveTimer != null) { clearTimeout(saveTimer); saveTimer = null; writeNow(); }
+}
+if (typeof window !== 'undefined') window.addEventListener('pagehide', flushPersist);
 
 export const getState = () => state;
 export const subscribe = (fn) => { subs.add(fn); return () => subs.delete(fn); };

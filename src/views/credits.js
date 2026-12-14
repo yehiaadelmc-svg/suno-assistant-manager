@@ -1,5 +1,5 @@
 import { getState, update, budgetSummary, addLedger, removeLedger, getSong } from '../store.js';
-import { t, num, lang } from '../i18n.js';
+import { t, num, locale } from '../i18n.js';
 import { esc, icon, toast } from '../ui.js';
 import { PLANS, COSTS, LOW_LOAD_UTC } from '../engine/knowledge.js';
 import { nextLowLoad } from '../engine/advisor.js';
@@ -81,7 +81,7 @@ export function render(root) {
     const days = Math.max(1, (Date.now() - start) / 86400000);
     const perDay = b.spent / days;
     const runway = perDay > 0 ? Math.floor(b.creditsLeft / perDay) : null;
-    const fmtD = (d) => d.toLocaleDateString(lang() === 'ar' ? 'ar-EG' : [], { month: 'short', day: 'numeric' });
+    const fmtD = (d) => d.toLocaleDateString(locale(), { month: 'short', day: 'numeric' });
     const renew = new Date(start); renew.setMonth(renew.getMonth() + 1);
     q('#cr-cycle').textContent = `${fmtD(start)} → ${fmtD(renew)}`;
     q('#cr-gauges').innerHTML = `
@@ -101,13 +101,14 @@ export function render(root) {
 
   const drawLedger = () => {
     const b = budgetSummary();
+    const cycleSet = new Set(b.entries);
     const all = getState().ledger;
     q('#cr-ledger').innerHTML = all.length ? `
       <table class="table ledger"><thead><tr><th>${t('Date', 'التاريخ')}</th><th>${t('Item', 'البند')}</th><th>${t('Song', 'الأغنية')}</th><th class="num-cell">${t('Credits', 'أرصدة')}</th><th></th></tr></thead><tbody>
       ${all.slice(0, 200).map((l) => {
         const song = l.songId && getSong(l.songId);
-        const inCycle = b.entries.includes(l);
-        return `<tr class="${inCycle ? '' : 'is-old'}"><td class="mono small">${new Date(l.date).toLocaleDateString(lang() === 'ar' ? 'ar-EG' : [], { month: 'short', day: 'numeric' })}</td>
+        const inCycle = cycleSet.has(l);
+        return `<tr class="${inCycle ? '' : 'is-old'}"><td class="mono small">${new Date(l.date).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })}</td>
           <td>${t(KINDS[l.kind]?.en || l.kind, KINDS[l.kind]?.ar)}</td>
           <td dir="auto">${song ? `<a class="link" href="#/song/${song.id}/takes">${esc(song.title)}</a>` : `<span class="faint">${esc(l.note || '—')}</span>`}</td>
           <td class="mono num-cell">${l.kind === 'download' ? '—' : num(l.credits || 0)}</td>
@@ -131,7 +132,7 @@ export function render(root) {
     if (!el) return;
     const now = new Date();
     const w = nextLowLoad(now);
-    const loc = lang() === 'ar' ? 'ar-EG' : [];
+    const loc = locale();
     const fmt = (d, tz) => d.toLocaleTimeString(loc, { hour: 'numeric', minute: '2-digit', ...(tz ? { timeZone: tz } : {}) });
     const utcH = now.getUTCHours() + now.getUTCMinutes() / 60;
     const mins = Math.round(((w.active ? w.end : w.start) - now) / 60000);

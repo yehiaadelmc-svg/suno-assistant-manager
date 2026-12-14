@@ -10,9 +10,16 @@ export function openLibraryPicker(onPick) {
     body: `<label class="input-icon">${icon('search')}<input class="input" id="lp-search" type="search" placeholder="${t('Search 800 prompts — genre, instrument, mood…', 'ابحث في ٨٠٠ أمر — نوع، آلة، مزاج…')}" autocomplete="off" /></label>
       <div id="lp-results" class="lp-results"><div class="view-loading"><span class="spinner"></span></div></div>`,
     onMount: async (dlg) => {
-      const lib = await loadLibrary();
       const input = dlg.querySelector('#lp-search');
       const out = dlg.querySelector('#lp-results');
+      let lib;
+      try {
+        lib = await loadLibrary();
+      } catch (err) {
+        if (out) out.innerHTML = `<p class="small red">${esc(t('Could not load prompt library', 'تعذر تحميل مكتبة الأوامر'))}: ${esc(err.message)}</p>`;
+        return;
+      }
+      if (!dlg.open) return;
       const draw = () => {
         const q = input.value.trim().toLowerCase();
         const terms = q.split(/\s+/).filter(Boolean);

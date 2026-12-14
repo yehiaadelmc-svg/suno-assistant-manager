@@ -2,7 +2,7 @@ import './styles/index.css';
 import './styles/components.css';
 import './styles/views.css';
 import { getState, update, subscribe } from './store.js';
-import { setLang, lang, t, onLang } from './i18n.js';
+import { setLang, lang, locale, t, onLang } from './i18n.js';
 import { icon, logo, esc } from './ui.js';
 import { nextLowLoad } from './engine/advisor.js';
 
@@ -42,7 +42,7 @@ function parseRoute() {
 
 function windowBadge() {
   const w = nextLowLoad();
-  const fmt = (d) => d.toLocaleTimeString(lang() === 'ar' ? 'ar-EG' : [], { hour: 'numeric', minute: '2-digit' });
+  const fmt = (d) => d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
   if (w.active) return `<span class="dot dot-live"></span><span>${t('Low-load window is open', 'نافذة الحمل الأدنى مفتوحة')}</span><small>${t('until', 'حتى')} ${fmt(w.end)}</small>`;
   return `<span class="dot"></span><span>${t('Next low-load window', 'نافذة الحمل الأدنى التالية')}</span><small>${fmt(w.start)} – ${fmt(w.end)}</small>`;
 }

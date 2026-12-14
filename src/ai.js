@@ -26,11 +26,13 @@ export async function callGemini({ system, input, schema, maxTokens = 4096, sign
     generation_config: { max_output_tokens: maxTokens },
   };
   if (schema) body.response_format = { type: 'text', mime_type: 'application/json', schema };
+  const timeoutSig = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(45000) : undefined;
+  const effSignal = signal && timeoutSig && AbortSignal.any ? AbortSignal.any([signal, timeoutSig]) : (signal || timeoutSig);
   const res = await fetch(ENDPOINT, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': aiKey, 'Api-Revision': '2026-05-20' },
     body: JSON.stringify(body),
-    signal,
+    signal: effSignal,
   });
   const json = await res.json().catch(() => ({}));
   const payload = Array.isArray(json) ? json[0] : json;
@@ -53,10 +55,11 @@ const STYLE_SYSTEM = `You are a Suno v6 production engineer. Write a Style Box (
 - If a saved Voice is attached, omit gender and register words.
 - Put all exclusions in "exclude" as 2–5 bare nouns without the word "no".`;
 
-export function draftStyle({ idea, route, voiceAttached, instrumental, karaoke }) {
+export function draftStyle({ idea, route, voiceAttached, instrumental, karaoke, signal }) {
   return callGemini({
     system: STYLE_SYSTEM,
     input: `Song idea (may be Arabic or English): ${idea}\nRoute: ${route}${voiceAttached ? '\nA saved Voice is attached.' : ''}${instrumental ? '\nInstrumental = On.' : ''}${karaoke ? '\nThis is a minus-one karaoke backing bed: use accompaniment wording, never "instrumental", no solo instruments; exclude lead melody, solos, counter-melodies, vocal-like instrumental hooks.' : ''}`,
+    signal,
     schema: {
       type: 'object',
       properties: {
@@ -86,11 +89,12 @@ Suno formatting rules:
 - End with an [Outro - ...] section followed by [End].
 - No comma at the end of a line.`;
 
-export function writeLyrics({ brief, dialect, structure, existing }) {
+export function writeLyrics({ brief, dialect, structure, existing, signal }) {
   return callGemini({
     system: LYRIC_SYSTEM,
     input: `${existing ? `Polish and re-format these lyrics without changing their meaning or voice. Fix Suno formatting issues, add compound tags, apply selective tashkeel, spell out numbers:\n\n${existing}` : `Write a complete song.\nBrief: ${brief}\nDialect: ${dialect}\nStructure: ${structure}`}\n\nReturn only the lyrics with tags — no commentary.`,
     maxTokens: 6000,
+    signal,
   });
 }
 

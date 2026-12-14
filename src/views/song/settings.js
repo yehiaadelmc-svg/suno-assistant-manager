@@ -1,5 +1,5 @@
 import { patchSong } from '../../store.js';
-import { t, L, num } from '../../i18n.js';
+import { t, L, num, locale } from '../../i18n.js';
 import { esc, icon, toast } from '../../ui.js';
 import { MODELS, COSTS, VARIETY_TIERS } from '../../engine/knowledge.js';
 import { GOALS, FAMILIES, advise, nextLowLoad, lintSettings } from '../../engine/advisor.js';
@@ -92,7 +92,7 @@ export function render(root, song) {
       ${rec.steps.length ? `<ol class="relay">${rec.steps.map((st) => `<li><strong>${esc(L(st.title))}</strong><div class="chips">${st.settings.map((x) => `<span class="chip chip-static mono">${esc(x)}</span>`).join('')}</div></li>`).join('')}</ol>` : ''}
       ${rec.warnings.length ? `<div class="findings">${rec.warnings.map((x) => `<div class="finding lv-warn"><span class="lv">${icon('alert')}</span><span>${esc(L(x))}</span><span></span></div>`).join('')}</div>` : ''}
       ${rec.notes.length ? `<ul class="rec-notes">${rec.notes.map((x) => `<li>${esc(L(x))}</li>`).join('')}</ul>` : ''}
-      ${s().goal === 'final' || s().goal === 'relay' ? `<p class="faint small rec-window">${icon('clock')}${w.active ? t('Low-load window is open right now — good time for the master render.', 'نافذة الحمل المنخفض مفتوحة الآن — وقت مناسب لتوليد الماستر.') : t(`Next low-load window opens ${w.start.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`, `تفتح نافذة الحمل المنخفض التالية ${w.start.toLocaleString('ar-EG', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}.`)}</p>` : ''}`;
+      ${s().goal === 'final' || s().goal === 'relay' ? `<p class="faint small rec-window">${icon('clock')}${w.active ? t('Low-load window is open right now — good time for the master render.', 'نافذة الحمل المنخفض مفتوحة الآن — وقت مناسب لتوليد الماستر.') : (() => { const when = w.start.toLocaleString(locale(), { weekday: 'short', hour: 'numeric', minute: '2-digit' }); return t(`Next low-load window opens ${when}.`, `تفتح نافذة الحمل المنخفض التالية ${when}.`); })()}</p>` : ''}`;
     drawBands();
   };
 
