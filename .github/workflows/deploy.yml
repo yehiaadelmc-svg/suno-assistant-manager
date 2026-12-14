@@ -30,6 +30,8 @@ jobs:
       - name: Build production bundle
         run: npm run build
       - name: Publish dist to gh-pages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           touch dist/.nojekyll
           cd dist
