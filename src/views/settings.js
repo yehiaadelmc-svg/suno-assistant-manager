@@ -1,4 +1,4 @@
-import { getState, update, exportAll, importAll, resetAll } from '../store.js';
+import { getState, update, exportAll, importAll, resetAll, getAiKey, setAiKey } from '../store.js';
 import { t, setLang, lang, num } from '../i18n.js';
 import { esc, icon, toast, download, confirmDialog } from '../ui.js';
 import { testKey } from '../ai.js';
@@ -13,6 +13,7 @@ const AI_MODELS = [
 export function render(root) {
   const s = getState().settings;
   const st = getState();
+  const curKey = getAiKey();
   const takes = st.songs.reduce((n, x) => n + x.versions.length, 0);
 
   root.innerHTML = `
@@ -35,12 +36,13 @@ export function render(root) {
 
       <section class="card" aria-labelledby="set-ai">
         <div class="card-head"><div><h2 id="set-ai">${icon('sparkle')}${t('AI copilot (optional)', 'المساعد الذكي (اختياري)')}</h2><p class="card-sub">${t('Drafts Style Boxes and Egyptian lyrics with Gemini. All rule checks work without it.', 'يكتب صناديق الأسلوب والكلمات المصرية عبر Gemini. كل فحوصات القواعد تعمل بدونه.')}</p></div>
-          <span class="badge ${s.aiKey ? 'badge-green' : ''}" id="set-ai-badge">${s.aiKey ? t('Connected', 'متصل') : t('Not set', 'غير مضبوط')}</span></div>
+          <span class="badge ${curKey ? 'badge-green' : ''}" id="set-ai-badge">${curKey ? t('Connected', 'متصل') : t('Not set', 'غير مضبوط')}</span></div>
         <form class="stack" id="set-ai-form" autocomplete="off">
           <div class="field"><label for="set-key">${t('Gemini API key', 'مفتاح Gemini API')}</label>
-            <div class="key-row"><input class="input mono" id="set-key" type="password" value="${esc(s.aiKey)}" placeholder="AIza…" autocomplete="new-password" spellcheck="false" />
+            <div class="key-row"><input class="input mono" id="set-key" type="password" value="${esc(curKey)}" placeholder="AIza…" autocomplete="new-password" spellcheck="false" />
               <button class="icon-btn" id="set-key-show" type="button" title="${t('Show / hide', 'إظهار / إخفاء')}">${icon('key')}</button></div>
-            <p class="faint small">${t('Stored only in this browser’s localStorage and sent only to generativelanguage.googleapis.com. Never included in backups.', 'يُحفظ فقط في localStorage لهذا المتصفح ويُرسل فقط إلى generativelanguage.googleapis.com. لا يُضمَّن في النسخ الاحتياطية.')} <a class="link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" id="set-key-get">${t('Get a key', 'احصل على مفتاح')}${icon('external')}</a></p></div>
+            <label class="switch small"><input type="checkbox" id="set-key-remember" ${s.rememberKey ? 'checked' : ''} /><span class="track"></span>${t('Remember key on this device (otherwise cleared when tab closes)', 'تذكّر المفتاح على هذا الجهاز (وإلا يُمسح عند إغلاق التبويب)')}</label>
+            <p class="faint small">${t('Kept separate from your song data, sent only to generativelanguage.googleapis.com, and never included in backups.', 'يُحفظ منفصلاً عن بيانات الأغاني، ويُرسل فقط إلى generativelanguage.googleapis.com، ولا يُضمَّن في النسخ الاحتياطية.')} <a class="link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" id="set-key-get">${t('Get a key', 'احصل على مفتاح')}${icon('external')}</a></p></div>
           <div class="field"><label for="set-model">${t('Model', 'النموذج')}</label>
             <select class="select" id="set-model">${AI_MODELS.map((m) => `<option value="${m.id}" ${s.aiModel === m.id ? 'selected' : ''}>${t(m.en, m.ar)}</option>`).join('')}</select></div>
           <div class="row"><button class="btn btn-sm" id="set-test" type="submit">${icon('check')}${t('Test connection', 'اختبر الاتصال')}</button><span class="small" id="set-test-out"></span></div>
@@ -83,19 +85,23 @@ export function render(root) {
     setLang(b.dataset.lang);
   });
   q('#set-handle').addEventListener('input', (e) => setS((x) => { x.handle = e.target.value.trim(); }));
-  q('#set-key').addEventListener('input', (e) => {
-    setS((x) => { x.aiKey = e.target.value.trim(); });
-    const on = Boolean(e.target.value.trim());
+  const syncKey = () => {
+    const val = q('#set-key').value.trim();
+    const rem = q('#set-key-remember').checked;
+    setAiKey(val, rem);
+    const on = Boolean(val);
     q('#set-ai-badge').className = `badge ${on ? 'badge-green' : ''}`;
     q('#set-ai-badge').textContent = on ? t('Connected', 'متصل') : t('Not set', 'غير مضبوط');
     q('#set-test-out').textContent = '';
-  });
+  };
+  q('#set-key').addEventListener('input', syncKey);
+  q('#set-key-remember').addEventListener('change', syncKey);
   q('#set-key-show').addEventListener('click', () => { const k = q('#set-key'); k.type = k.type === 'password' ? 'text' : 'password'; });
   q('#set-model').addEventListener('change', (e) => setS((x) => { x.aiModel = e.target.value; }));
   q('#set-ai-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const out = q('#set-test-out');
-    if (!getState().settings.aiKey) { out.className = 'small red'; out.textContent = t('Paste a key first.', 'الصق المفتاح أولاً.'); return; }
+    if (!getAiKey()) { out.className = 'small red'; out.textContent = t('Paste a key first.', 'الصق المفتاح أولاً.'); return; }
     out.className = 'small faint'; out.innerHTML = `<span class="spinner spinner-sm"></span>`;
     try {
       await testKey();

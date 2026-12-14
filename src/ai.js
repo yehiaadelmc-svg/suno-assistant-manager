@@ -1,11 +1,11 @@
 // Optional Gemini copilot (Interactions API, REST). The key is the user's own,
-// stored only in this browser's localStorage and sent only to Google.
-import { getState } from './store.js';
+// stored in sessionStorage by default (or localStorage when Remember is enabled) and sent only to Google.
+import { getState, getAiKey } from './store.js';
 import { SPECTRAL_CLAUSE } from './engine/knowledge.js';
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 
-export const aiReady = () => Boolean(getState().settings.aiKey);
+export const aiReady = () => Boolean(getAiKey());
 
 function outputText(json) {
   if (json.output_text) return json.output_text;
@@ -16,7 +16,8 @@ function outputText(json) {
 }
 
 export async function callGemini({ system, input, schema, maxTokens = 4096, signal }) {
-  const { aiKey, aiModel } = getState().settings;
+  const aiKey = getAiKey();
+  const { aiModel } = getState().settings;
   if (!aiKey) throw new Error('NO_KEY');
   const body = {
     model: aiModel || 'gemini-4-hydrogen',

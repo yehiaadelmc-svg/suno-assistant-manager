@@ -51,8 +51,8 @@ export function render(root) {
           <div class="stack">
             <div class="seg" id="cr-plan">${Object.entries(PLANS).map(([id, p]) => `<button type="button" data-plan="${id}" id="cr-plan-${id}" class="${st.budget.plan === id ? 'on' : ''}">${p.label}</button>`).join('')}</div>
             <div class="grid-2">
-              <div class="field"><label for="cr-credits">${t('Monthly credits', 'الأرصدة الشهرية')}</label><input class="input mono" type="number" min="0" id="cr-credits" value="${st.budget.credits}" /></div>
-              <div class="field"><label for="cr-downloads">${t('Download cap', 'سقف التنزيل')}</label><input class="input mono" type="number" min="0" id="cr-downloads" value="${st.budget.downloads}" /></div>
+              <div class="field"><label for="cr-credits">${t('Monthly credits', 'الأرصدة الشهرية')}</label><input class="input mono" type="number" min="0" id="cr-credits" value="${esc(st.budget.credits)}" /></div>
+              <div class="field"><label for="cr-downloads">${t('Download cap', 'سقف التنزيل')}</label><input class="input mono" type="number" min="0" id="cr-downloads" value="${esc(st.budget.downloads)}" /></div>
             </div>
             <div class="field"><label for="cr-start">${t('Cycle started', 'بداية الدورة')}</label><input class="input mono" type="date" id="cr-start" value="${esc(st.budget.cycleStart)}" /></div>
           </div>
@@ -109,10 +109,10 @@ export function render(root) {
         const song = l.songId && getSong(l.songId);
         const inCycle = cycleSet.has(l);
         return `<tr class="${inCycle ? '' : 'is-old'}"><td class="mono small">${new Date(l.date).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })}</td>
-          <td>${t(KINDS[l.kind]?.en || l.kind, KINDS[l.kind]?.ar)}</td>
-          <td dir="auto">${song ? `<a class="link" href="#/song/${song.id}/takes">${esc(song.title)}</a>` : `<span class="faint">${esc(l.note || '—')}</span>`}</td>
+          <td>${esc(t(KINDS[l.kind]?.en || l.kind, KINDS[l.kind]?.ar))}</td>
+          <td dir="auto">${song ? `<a class="link" href="#/song/${esc(song.id)}/takes">${esc(song.title)}</a>` : `<span class="faint">${esc(l.note || '—')}</span>`}</td>
           <td class="mono num-cell">${l.kind === 'download' ? '—' : num(l.credits || 0)}</td>
-          <td><button class="icon-btn" data-del="${l.id}" type="button" id="cr-del-${l.id}" title="${t('Remove', 'إزالة')}">${icon('x')}</button></td></tr>`;
+          <td><button class="icon-btn" data-del="${esc(l.id)}" type="button" id="cr-del-${esc(l.id)}" title="${t('Remove', 'إزالة')}">${icon('x')}</button></td></tr>`;
       }).join('')}</tbody></table>`
       : `<div class="empty">${icon('credits')}<p>${t('Nothing logged this cycle yet.', 'لا شيء مسجل في هذه الدورة بعد.')}</p></div>`;
   };

@@ -92,7 +92,7 @@ export function openModal({ title, body, actions = [], wide = false, onMount }) 
     <form method="dialog" class="modal-card">
       <header class="modal-head"><h2>${esc(title)}</h2><button class="icon-btn" value="cancel" aria-label="${t('Close', 'إغلاق')}" id="modal-close">${icon('x')}</button></header>
       <div class="modal-body">${body}</div>
-      ${actions.length ? `<footer class="modal-foot">${actions.map((a, i) => `<button type="button" class="btn ${a.kind || 'btn-ghost'}" data-modal-action="${i}" id="modal-action-${i}">${a.label}</button>`).join('')}</footer>` : ''}
+      ${actions.length ? `<footer class="modal-foot">${actions.map((a, i) => `<button type="button" class="btn ${esc(a.kind || 'btn-ghost')}" data-modal-action="${i}" id="modal-action-${i}">${esc(a.label)}</button>`).join('')}</footer>` : ''}
     </form>`;
   dlg.querySelectorAll('[data-modal-action]').forEach((b) => b.addEventListener('click', async () => {
     const a = actions[Number(b.dataset.modalAction)];

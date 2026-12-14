@@ -17,12 +17,12 @@ export function render(root, song, ctx) {
         <section class="card" aria-labelledby="ov-health">
           <div class="card-head"><h2 id="ov-health">${icon('shield')}${t('Pre-flight health', 'الفحص قبل التوليد')}</h2></div>
           <div class="health">
-            <a class="health-item" href="#/song/${song.id}/style" id="ov-go-style">
+            <a class="health-item" href="#/song/${esc(song.id)}/style" id="ov-go-style">
               ${scoreRing(sc.style, false, t('style', 'أسلوب'))}
               <div><strong>${t('Style Box', 'صندوق الأسلوب')}</strong>
                 <p class="faint small">${song.style ? `${num(song.style.length)} ${t('chars', 'حرف')} · ${num(sCount.error || 0)} ${t('errors', 'أخطاء')} · ${num(sCount.warn || 0)} ${t('warnings', 'تحذيرات')}` : t('Not written yet', 'لم يُكتب بعد')}</p></div>
             </a>
-            ${song.instrumental ? '' : `<a class="health-item" href="#/song/${song.id}/lyrics" id="ov-go-lyrics">
+            ${song.instrumental ? '' : `<a class="health-item" href="#/song/${esc(song.id)}/lyrics" id="ov-go-lyrics">
               ${scoreRing(sc.lyrics, false, t('lyrics', 'كلمات'))}
               <div><strong>${t('Lyrics', 'الكلمات')}</strong>
                 <p class="faint small">${song.lyrics ? `${num(sc.ly.metrics.words)} ${t('words', 'كلمة')} · ${num(lCount.error || 0)} ${t('errors', 'أخطاء')} · ${num(lCount.warn || 0)} ${t('warnings', 'تحذيرات')}` : t('Not written yet', 'لم تُكتب بعد')}</p></div>

@@ -48,7 +48,7 @@ export function render(root, song, ctx) {
     list.innerHTML = song.versions.map((v) => {
       const sym = SYMPTOMS.find((x) => x.id === v.symptom);
       const snap = v.snapshot || {};
-      return `<article class="card take verdict-${v.verdict}" data-v="${v.id}">
+      return `<article class="card take verdict-${esc(v.verdict)}" data-v="${esc(v.id)}">
         <header class="take-head">
           <div class="take-id">
             <span class="take-letter">${esc((v.label || '?').slice(0, 2))}</span>
@@ -58,24 +58,24 @@ export function render(root, song, ctx) {
           <div class="row take-badges">
             <span class="badge">${esc(MODELS[v.model]?.name || v.model)}</span>
             ${v.maxMode ? '<span class="badge badge-amber">Max</span>' : ''}
-            ${snap.styleInf != null ? `<span class="badge mono">S ${snap.styleInf}</span>` : ''}
-            ${snap.weirdness != null ? `<span class="badge mono">W ${snap.weirdness}</span>` : ''}
-            ${snap.audioInf != null ? `<span class="badge mono">A ${snap.audioInf}</span>` : ''}
-            ${v.sunoId ? `<a class="btn btn-xs btn-ghost" href="https://suno.com/song/${esc(v.sunoId)}" target="_blank" rel="noopener" id="tk-open-${v.id}">${icon('external')}Suno</a>` : ''}
+            ${snap.styleInf != null ? `<span class="badge mono">S ${esc(snap.styleInf)}</span>` : ''}
+            ${snap.weirdness != null ? `<span class="badge mono">W ${esc(snap.weirdness)}</span>` : ''}
+            ${snap.audioInf != null ? `<span class="badge mono">A ${esc(snap.audioInf)}</span>` : ''}
+            ${v.sunoId ? `<a class="btn btn-xs btn-ghost" href="https://suno.com/song/${esc(v.sunoId)}" target="_blank" rel="noopener" id="tk-open-${esc(v.id)}">${icon('external')}Suno</a>` : ''}
           </div>
         </header>
         <div class="take-controls">
-          <div class="stars" role="radiogroup" aria-label="${t('Rating', 'التقييم')}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-rate="${n}" class="${v.rating >= n ? 'on' : ''}" aria-label="${n}" id="tk-rate-${v.id}-${n}">${icon('star')}</button>`).join('')}</div>
-          <div class="seg seg-sm">${VERDICTS.map((x) => `<button type="button" data-verdict="${x.id}" class="${v.verdict === x.id ? 'on' : ''} vd-${x.id}" id="tk-vd-${v.id}-${x.id}">${t(x.en, x.ar)}</button>`).join('')}</div>
+          <div class="stars" role="radiogroup" aria-label="${t('Rating', 'التقييم')}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-rate="${n}" class="${v.rating >= n ? 'on' : ''}" aria-label="${n}" id="tk-rate-${esc(v.id)}-${n}">${icon('star')}</button>`).join('')}</div>
+          <div class="seg seg-sm">${VERDICTS.map((x) => `<button type="button" data-verdict="${x.id}" class="${v.verdict === x.id ? 'on' : ''} vd-${x.id}" id="tk-vd-${esc(v.id)}-${x.id}">${t(x.en, x.ar)}</button>`).join('')}</div>
         </div>
         <div class="take-body">
-          <div class="field"><label for="tk-sym-${v.id}">${t('What’s wrong? (diagnose)', 'ما المشكلة؟ (تشخيص)')}</label>
-            <select class="select" id="tk-sym-${v.id}" data-symptom>
+          <div class="field"><label for="tk-sym-${esc(v.id)}">${t('What’s wrong? (diagnose)', 'ما المشكلة؟ (تشخيص)')}</label>
+            <select class="select" id="tk-sym-${esc(v.id)}" data-symptom>
               <option value="">${t('— Nothing / not diagnosed —', '— لا شيء / بلا تشخيص —')}</option>
               ${SYMPTOMS.map((x) => `<option value="${x.id}" ${v.symptom === x.id ? 'selected' : ''}>${esc(L(x.title))}</option>`).join('')}
             </select></div>
-          <div class="field"><label for="tk-notes-${v.id}">${t('Listening notes', 'ملاحظات الاستماع')}</label>
-            <textarea class="textarea" rows="2" id="tk-notes-${v.id}" data-notes dir="auto" placeholder="${t('0:45 vocal drifts… chorus lands hard…', '0:45 الصوت ينجرف… اللازمة قوية…')}">${esc(v.notes || '')}</textarea></div>
+          <div class="field"><label for="tk-notes-${esc(v.id)}">${t('Listening notes', 'ملاحظات الاستماع')}</label>
+            <textarea class="textarea" rows="2" id="tk-notes-${esc(v.id)}" data-notes dir="auto" placeholder="${t('0:45 vocal drifts… chorus lands hard…', '0:45 الصوت ينجرف… اللازمة قوية…')}">${esc(v.notes || '')}</textarea></div>
         </div>
         ${sym ? `<div class="rx">
           <div class="rx-head">${icon(sym.icon)}<b>${t('First algorithmic move', 'أول خطوة خوارزمية')}</b></div>
@@ -83,10 +83,10 @@ export function render(root, song, ctx) {
           ${sym.settings.length ? `<div class="chips">${sym.settings.map((x) => `<span class="chip chip-static mono">${esc(x)}</span>`).join('')}</div>` : ''}
         </div>` : ''}
         <footer class="take-foot">
-          <button class="btn btn-xs btn-ghost" data-act="dl" type="button" id="tk-dl-${v.id}">${icon('download')}${t('Log download', 'سجّل تنزيلاً')}</button>
-          <button class="btn btn-xs btn-ghost" data-act="id" type="button" id="tk-link-${v.id}">${icon('edit')}${v.sunoId ? t('Edit link', 'عدّل الرابط') : t('Add Suno link', 'أضف رابط Suno')}</button>
+          <button class="btn btn-xs btn-ghost" data-act="dl" type="button" id="tk-dl-${esc(v.id)}">${icon('download')}${t('Log download', 'سجّل تنزيلاً')}</button>
+          <button class="btn btn-xs btn-ghost" data-act="id" type="button" id="tk-link-${esc(v.id)}">${icon('edit')}${v.sunoId ? t('Edit link', 'عدّل الرابط') : t('Add Suno link', 'أضف رابط Suno')}</button>
           <span class="spacer"></span>
-          <button class="icon-btn" data-act="del" type="button" id="tk-del-${v.id}" title="${t('Delete take', 'حذف النسخة')}">${icon('trash')}</button>
+          <button class="icon-btn" data-act="del" type="button" id="tk-del-${esc(v.id)}" title="${t('Delete take', 'حذف النسخة')}">${icon('trash')}</button>
         </footer>
       </article>`;
     }).join('');

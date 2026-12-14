@@ -42,14 +42,14 @@ export function render(root) {
       const p = songProgress(s);
       const keep = s.versions.filter((v) => v.verdict === 'keep').length;
       const flags = [s.voiceAttached && t('Voice', 'بصمة'), s.duet && t('Duet', 'ثنائي'), s.karaoke && '-1', s.instrumental && !s.karaoke && t('Instrumental', 'موسيقى')].filter(Boolean);
-      return `<article class="song-card card" data-id="${s.id}">
-        <a class="song-card-link" href="#/song/${s.id}" id="song-open-${s.id}" aria-label="${esc(s.title)}"></a>
+      return `<article class="song-card card" data-id="${esc(s.id)}">
+        <a class="song-card-link" href="#/song/${esc(s.id)}" id="song-open-${esc(s.id)}" aria-label="${esc(s.title)}"></a>
         <header class="row-between">
           <div class="song-card-title"><h3 dir="auto">${esc(s.title || t('Untitled', 'بلا عنوان'))}</h3>
             <p class="faint small">${esc(label(LANGS, s.language))} · ${esc(label(ROUTES, s.route))}</p></div>
           <div class="song-card-menu">
-            <button class="icon-btn" data-act="dup" title="${t('Duplicate', 'نسخ المشروع')}" id="song-dup-${s.id}" type="button">${icon('copy')}</button>
-            <button class="icon-btn" data-act="del" title="${t('Delete', 'حذف')}" id="song-del-${s.id}" type="button">${icon('trash')}</button>
+            <button class="icon-btn" data-act="dup" title="${t('Duplicate', 'نسخ المشروع')}" id="song-dup-${esc(s.id)}" type="button">${icon('copy')}</button>
+            <button class="icon-btn" data-act="del" title="${t('Delete', 'حذف')}" id="song-del-${esc(s.id)}" type="button">${icon('trash')}</button>
           </div>
         </header>
         <p class="song-card-style mono" ${s.style ? 'dir="ltr"' : ''}>${esc(s.style ? s.style.slice(0, 150) + (s.style.length > 150 ? '…' : '') : t('No Style Box yet.', 'لا يوجد صندوق أسلوب بعد.'))}</p>

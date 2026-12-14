@@ -91,9 +91,20 @@ test('store CRUD, take billing, and backup roundtrip preserve songs and omit API
   assert.equal(store.getSong(created.id).versions.length, 2);
   assert.equal(store.budgetSummary().spent, 20);
 
-  store.update((st) => { st.settings.aiKey = 'AIzaTestSecretKeyShouldNotExport'; st.masteringDone = [0, 2, 5]; }, 'settings');
+  store.setAiKey('AIzaSessionOnlyTestKey', false);
+  store.update((st) => { st.masteringDone = [0, 2, 5]; }, 'settings');
+  store.flushPersist();
+  assert.equal(store.getAiKey(), 'AIzaSessionOnlyTestKey');
+  assert.equal(globalThis.sessionStorage.getItem('sam.aiKey.session'), 'AIzaSessionOnlyTestKey');
+  assert.equal(globalThis.localStorage.getItem('sam.aiKey'), null);
+  assert.ok(!globalThis.localStorage.getItem('sam.v1').includes('AIzaSessionOnlyTestKey'));
+
+  store.setAiKey('AIzaRememberedTestKey', true);
+  assert.equal(globalThis.localStorage.getItem('sam.aiKey'), 'AIzaRememberedTestKey');
+  assert.equal(globalThis.sessionStorage.getItem('sam.aiKey.session'), null);
+
   const backup = store.exportAll();
-  assert.equal(backup.settings.aiKey, '');
+  assert.equal(backup.settings.aiKey, undefined);
   assert.deepEqual(backup.masteringDone, [0, 2, 5]);
 
   const minusOne = store.newSong({ title: 'Karaoke Bed', karaoke: true });
@@ -107,4 +118,26 @@ test('store CRUD, take billing, and backup roundtrip preserve songs and omit API
 
   store.deleteVersion(created.id, vA.id);
   assert.equal(store.budgetSummary().spent, 0);
+
+  // Malicious backup payload sanitization (stored DOM XSS regression check)
+  const evilSongId = '"><img src=x onerror=alert(1)>';
+  const evilVerId = '" onclick="alert(2)';
+  store.importAll({
+    songs: [{
+      id: evilSongId,
+      title: 'Imported',
+      route: '"><script>',
+      versions: [{ id: evilVerId, verdict: 'keep"><svg onload=alert(1)>', snapshot: { styleInf: '80"><script>' } }],
+    }],
+    ledger: [{ id: '<img src=x>', songId: evilSongId, versionId: evilVerId, kind: '<script>evil</script>', credits: 10 }],
+  });
+  const impSong = store.getState().songs[0];
+  assert.match(impSong.id, /^[A-Za-z0-9_-]+$/);
+  assert.equal(impSong.route, 'general');
+  assert.match(impSong.versions[0].id, /^[A-Za-z0-9_-]+$/);
+  assert.equal(impSong.versions[0].verdict, 'pending');
+  assert.equal(impSong.versions[0].snapshot.styleInf, 80);
+  assert.equal(store.getState().ledger[0].kind, 'other');
+  assert.equal(store.getState().ledger[0].songId, impSong.id);
+  assert.equal(store.getAiKey(), 'AIzaRememberedTestKey');
 });

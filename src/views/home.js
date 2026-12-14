@@ -46,7 +46,7 @@ export function render(root) {
         ${songs.length ? `<div class="song-rows">${songs.slice(0, 4).map((song) => {
           const sc = songScores(song);
           const p = songProgress(song);
-          return `<a class="song-row" href="#/song/${song.id}" id="home-song-${song.id}">
+          return `<a class="song-row" href="#/song/${esc(song.id)}" id="home-song-${esc(song.id)}">
             <div class="song-row-main">
               <strong dir="auto">${esc(song.title || t('Untitled', 'بلا عنوان'))}</strong>
               <span class="faint">${esc(label(LANGS, song.language))} · ${t('updated', 'آخر تعديل')} ${relTime(song.updatedAt)}</span>

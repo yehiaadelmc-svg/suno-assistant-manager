@@ -55,7 +55,7 @@ export function render(root, params) {
         </div>
       </div>
       <nav class="tabs" aria-label="${t('Song sections', 'أقسام الأغنية')}" id="song-tabs">
-        ${TABS.map((x) => `<a class="tab ${x.id === tab ? 'active' : ''}" href="#/song/${song.id}/${x.id}" id="song-tab-${x.id}">${icon(x.icon)}<span>${t(x.en, x.ar)}</span><span data-badge="${x.id}">${badgeFor(x.id)}</span></a>`).join('')}
+        ${TABS.map((x) => `<a class="tab ${x.id === tab ? 'active' : ''}" href="#/song/${esc(song.id)}/${x.id}" id="song-tab-${x.id}">${icon(x.icon)}<span>${t(x.en, x.ar)}</span><span data-badge="${x.id}">${badgeFor(x.id)}</span></a>`).join('')}
       </nav>
     </header>
     <div id="song-tab-body"><div class="view-loading"><span class="spinner"></span></div></div>

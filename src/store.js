@@ -92,11 +92,57 @@ function demoSong() {
 }
 
 const LEGACY_MKEY = 'sam.mastering';
+const AI_PERSIST_KEY = 'sam.aiKey';
+const AI_SESSION_KEY = 'sam.aiKey.session';
+const SAFE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const VALID_ROUTES = new Set(['general', 'firewall', 'regional']);
+const VALID_MODES = new Set(['standard', 'ballad', 'hiphop']);
+const VALID_VERDICTS = new Set(['pending', 'keep', 'fix', 'discard']);
+const VALID_LEDGER_KINDS = new Set(['press', 'press-max', 'custom', 'download', 'other']);
+const VALID_PLANS = new Set(['free', 'pro', 'premier']);
+
+const pickEnum = (val, allowed, fallback) => (allowed.has(val) ? val : fallback);
+const finiteNum = (val, fallback) => { const n = Number(val); return Number.isFinite(n) ? n : fallback; };
+
+function loadStoredAiKey() {
+  try {
+    const sKey = sessionStorage.getItem(AI_SESSION_KEY);
+    if (sKey) return { key: sKey, remember: false };
+  } catch { /* ignore */ }
+  try {
+    const pKey = localStorage.getItem(AI_PERSIST_KEY);
+    if (pKey) return { key: pKey, remember: true };
+  } catch { /* ignore */ }
+  return { key: '', remember: false };
+}
+
+let aiKeyMem = '';
+
+export const getAiKey = () => aiKeyMem;
+
+export function setAiKey(nextKey, remember = state.settings.rememberKey) {
+  aiKeyMem = String(nextKey ?? '').trim();
+  const rem = Boolean(remember);
+  state.settings = { ...state.settings, rememberKey: rem };
+  try {
+    if (!aiKeyMem) {
+      sessionStorage.removeItem(AI_SESSION_KEY);
+      localStorage.removeItem(AI_PERSIST_KEY);
+    } else if (rem) {
+      localStorage.setItem(AI_PERSIST_KEY, aiKeyMem);
+      sessionStorage.removeItem(AI_SESSION_KEY);
+    } else {
+      sessionStorage.setItem(AI_SESSION_KEY, aiKeyMem);
+      localStorage.removeItem(AI_PERSIST_KEY);
+    }
+  } catch { /* storage unavailable */ }
+  emit('settings');
+}
 
 function defaults() {
   return {
     version: 1,
-    settings: { lang: navigator.language?.startsWith('ar') ? 'ar' : 'en', aiKey: '', aiModel: 'gemini-4-hydrogen', handle: '' },
+    settings: { lang: navigator.language?.startsWith('ar') ? 'ar' : 'en', rememberKey: false, aiModel: 'gemini-4-hydrogen', handle: '' },
     budget: { plan: 'premier', credits: PLANS.premier.credits, downloads: PLANS.premier.downloads, cycleStart: nowISO().slice(0, 10) },
     ledger: [],
     favorites: [],
@@ -105,10 +151,123 @@ function defaults() {
   };
 }
 
+function sanitizeState(rawObj, base = defaults()) {
+  const songIdMap = new Map();
+  const verIdMap = new Map();
+  const mapId = (raw, prefix, map) => {
+    const s = String(raw ?? '');
+    if (SAFE_ID_RE.test(s)) { map.set(s, s); return s; }
+    const fresh = uid(prefix);
+    if (s) map.set(s, fresh);
+    return fresh;
+  };
+
+  const songs = Array.isArray(rawObj.songs) ? rawObj.songs.filter((x) => x && typeof x === 'object').map((rawSong) => {
+    const id = mapId(rawSong.id, 's_', songIdMap);
+    const clean = newSong({
+      ...rawSong,
+      id,
+      title: String(rawSong.title ?? ''),
+      language: String(rawSong.language ?? 'ar-eg').slice(0, 24),
+      route: pickEnum(rawSong.route, VALID_ROUTES, 'general'),
+      mode: pickEnum(rawSong.mode, VALID_MODES, 'standard'),
+      style: String(rawSong.style ?? ''),
+      exclude: String(rawSong.exclude ?? ''),
+      lyrics: String(rawSong.lyrics ?? ''),
+      notes: String(rawSong.notes ?? ''),
+      sourcePromptId: rawSong.sourcePromptId ? String(rawSong.sourcePromptId).slice(0, 16) : null,
+      createdAt: String(rawSong.createdAt || nowISO()),
+      updatedAt: String(rawSong.updatedAt || nowISO()),
+      pipeline: rawSong.pipeline && typeof rawSong.pipeline === 'object'
+        ? Object.fromEntries(Object.entries(rawSong.pipeline).filter(([k]) => SAFE_ID_RE.test(k)).map(([k, v]) => [k, Boolean(v)]))
+        : {},
+      slots: rawSong.slots && typeof rawSong.slots === 'object'
+        ? Object.fromEntries(['identity', 'pulse', 'vocal', 'players', 'arc', 'spectral'].map((k) => [k, String(rawSong.slots[k] ?? '')]))
+        : { identity: '', pulse: '', vocal: '', players: '', arc: '', spectral: '' },
+      settings: rawSong.settings && typeof rawSong.settings === 'object' ? {
+        goal: String(rawSong.settings.goal ?? 'final').slice(0, 24),
+        family: String(rawSong.settings.family ?? 'polished').slice(0, 24),
+        minutes: Math.min(10, Math.max(0.5, finiteNum(rawSong.settings.minutes, 3.5))),
+        divergent: Boolean(rawSong.settings.divergent),
+        model: String(rawSong.settings.model ?? 'v6').slice(0, 24),
+        variety: Math.min(4, Math.max(0, Math.round(finiteNum(rawSong.settings.variety, 0)))),
+        maxMode: Boolean(rawSong.settings.maxMode),
+        styleInf: Math.min(100, Math.max(0, finiteNum(rawSong.settings.styleInf, 80))),
+        weirdness: Math.min(100, Math.max(0, finiteNum(rawSong.settings.weirdness, 25))),
+        audioInf: rawSong.settings.audioInf == null ? null : Math.min(100, Math.max(0, finiteNum(rawSong.settings.audioInf, 60))),
+        duration: String(rawSong.settings.duration ?? '').slice(0, 12),
+      } : undefined,
+      versions: [],
+    });
+    clean.versions = Array.isArray(rawSong.versions) ? rawSong.versions.filter((v) => v && typeof v === 'object').map((rv) => {
+      const vid = mapId(rv.id, 'v_', verIdMap);
+      const snap = rv.snapshot && typeof rv.snapshot === 'object' ? {
+        model: String(rv.snapshot.model ?? clean.settings.model).slice(0, 24),
+        maxMode: Boolean(rv.snapshot.maxMode),
+        styleInf: rv.snapshot.styleInf == null ? null : Math.min(100, Math.max(0, finiteNum(rv.snapshot.styleInf, 80))),
+        weirdness: rv.snapshot.weirdness == null ? null : Math.min(100, Math.max(0, finiteNum(rv.snapshot.weirdness, 25))),
+        audioInf: rv.snapshot.audioInf == null ? null : Math.min(100, Math.max(0, finiteNum(rv.snapshot.audioInf, 60))),
+      } : {};
+      return {
+        id: vid,
+        createdAt: String(rv.createdAt || nowISO()),
+        sunoId: SAFE_ID_RE.test(String(rv.sunoId ?? '')) ? String(rv.sunoId) : '',
+        label: String(rv.label ?? '').slice(0, 40),
+        model: String(rv.model ?? clean.settings.model).slice(0, 24),
+        maxMode: Boolean(rv.maxMode),
+        snapshot: snap,
+        rating: Math.min(5, Math.max(0, Math.round(finiteNum(rv.rating, 0)))),
+        verdict: pickEnum(rv.verdict, VALID_VERDICTS, 'pending'),
+        symptom: SAFE_ID_RE.test(String(rv.symptom ?? '')) ? String(rv.symptom) : '',
+        notes: String(rv.notes ?? ''),
+      };
+    }) : [];
+    return clean;
+  }) : base.songs;
+
+  const ledger = Array.isArray(rawObj.ledger) ? rawObj.ledger.filter((l) => l && typeof l === 'object').map((rl) => ({
+    id: SAFE_ID_RE.test(String(rl.id ?? '')) ? String(rl.id) : uid('l_'),
+    date: String(rl.date || nowISO()),
+    songId: rl.songId ? (songIdMap.get(String(rl.songId)) || (SAFE_ID_RE.test(String(rl.songId)) ? String(rl.songId) : '')) : undefined,
+    versionId: rl.versionId ? (verIdMap.get(String(rl.versionId)) || (SAFE_ID_RE.test(String(rl.versionId)) ? String(rl.versionId) : '')) : undefined,
+    kind: pickEnum(rl.kind, VALID_LEDGER_KINDS, 'other'),
+    credits: Math.max(0, finiteNum(rl.credits, 0)),
+    note: String(rl.note ?? '').slice(0, 120),
+  })) : [];
+
+  const favorites = Array.isArray(rawObj.favorites) ? rawObj.favorites.map(String).filter((f) => /^[AB]\d{3}$/.test(f)) : [];
+  const masteringDone = Array.isArray(rawObj.masteringDone) ? [...new Set(rawObj.masteringDone.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < 32))] : [];
+  const rawSet = rawObj.settings && typeof rawObj.settings === 'object' ? rawObj.settings : {};
+  const rawBud = rawObj.budget && typeof rawObj.budget === 'object' ? rawObj.budget : {};
+  const plan = pickEnum(rawBud.plan, VALID_PLANS, base.budget.plan);
+
+  return {
+    version: 1,
+    settings: {
+      lang: rawSet.lang === 'ar' ? 'ar' : rawSet.lang === 'en' ? 'en' : base.settings.lang,
+      rememberKey: Boolean(rawSet.rememberKey ?? base.settings.rememberKey),
+      aiModel: SAFE_ID_RE.test(String(rawSet.aiModel ?? '')) || /^[a-z0-9.-]{3,48}$/i.test(String(rawSet.aiModel ?? '')) ? String(rawSet.aiModel) : base.settings.aiModel,
+      handle: String(rawSet.handle ?? '').slice(0, 80),
+    },
+    budget: {
+      plan,
+      credits: Math.max(0, finiteNum(rawBud.credits, PLANS[plan].credits)),
+      downloads: Math.max(0, finiteNum(rawBud.downloads, PLANS[plan].downloads)),
+      cycleStart: /^\d{4}-\d{2}-\d{2}$/.test(String(rawBud.cycleStart ?? '')) ? String(rawBud.cycleStart) : base.budget.cycleStart,
+    },
+    ledger,
+    favorites,
+    masteringDone,
+    songs,
+  };
+}
+
 let state = load();
 const subs = new Set();
 
 function load() {
+  const storedKey = loadStoredAiKey();
+  aiKeyMem = storedKey.key;
   try {
     let legacyMastering = null;
     try {
@@ -117,14 +276,20 @@ function load() {
     } catch { /* ignore */ }
     const raw = localStorage.getItem(KEY);
     const base = defaults();
+    base.settings.rememberKey = storedKey.remember;
     if (!raw) {
-      if (Array.isArray(legacyMastering)) base.masteringDone = legacyMastering;
+      if (Array.isArray(legacyMastering)) base.masteringDone = legacyMastering.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < 32);
       return base;
     }
     const parsed = JSON.parse(raw);
-    const merged = { ...base, ...parsed, settings: { ...base.settings, ...parsed.settings }, budget: { ...base.budget, ...parsed.budget } };
-    if (!Array.isArray(parsed.masteringDone) && Array.isArray(legacyMastering)) merged.masteringDone = legacyMastering;
-    return merged;
+    // One-time migration if an older sam.v1 blob still contained settings.aiKey.
+    if (parsed?.settings?.aiKey && !aiKeyMem) {
+      aiKeyMem = String(parsed.settings.aiKey).trim();
+      try { localStorage.setItem(AI_PERSIST_KEY, aiKeyMem); } catch { /* ignore */ }
+      parsed.settings.rememberKey = true;
+    }
+    if (!Array.isArray(parsed.masteringDone) && Array.isArray(legacyMastering)) parsed.masteringDone = legacyMastering;
+    return sanitizeState(parsed, base);
   } catch {
     return defaults();
   }
@@ -132,7 +297,9 @@ function load() {
 
 let saveTimer = null;
 function writeNow() {
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { console.warn('save failed', e); }
+  const toSave = { ...state, settings: { ...state.settings } };
+  delete toSave.settings.aiKey;
+  try { localStorage.setItem(KEY, JSON.stringify(toSave)); } catch (e) { console.warn('save failed', e); }
 }
 function persist() {
   clearTimeout(saveTimer);
@@ -258,20 +425,25 @@ export function toggleFavorite(promptId) {
 // Backup ------------------------------------------------------------------------
 export function exportAll() {
   const copy = JSON.parse(JSON.stringify(state));
-  copy.settings.aiKey = '';
+  delete copy.settings.aiKey;
   return copy;
 }
 
 export function importAll(data) {
   if (!data || !Array.isArray(data.songs)) throw new Error('Invalid backup file');
-  const keepKey = state.settings.aiKey;
+  const keepRemember = state.settings.rememberKey;
   const base = defaults();
-  state = { ...base, ...data, settings: { ...base.settings, ...data.settings, aiKey: keepKey }, budget: { ...base.budget, ...data.budget } };
+  base.settings.rememberKey = keepRemember;
+  state = sanitizeState(data, base);
+  state.settings.rememberKey = keepRemember;
   emit('all');
 }
 
 export function resetAll() {
+  aiKeyMem = '';
   try { localStorage.removeItem(LEGACY_MKEY); } catch { /* ignore */ }
+  try { localStorage.removeItem(AI_PERSIST_KEY); } catch { /* ignore */ }
+  try { sessionStorage.removeItem(AI_SESSION_KEY); } catch { /* ignore */ }
   state = defaults();
   emit('all');
 }

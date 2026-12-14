@@ -78,7 +78,7 @@ export function render(root, song, ctx) {
         <aside class="stack">
           <section class="card" aria-labelledby="pk-set-h">
             <div class="card-head"><h3 id="pk-set-h">${icon('sliders')}${t('Settings checklist', 'قائمة الإعدادات')}</h3>
-              <a class="btn btn-xs btn-ghost" href="#/song/${song.id}/settings" id="pk-edit-settings">${icon('edit')}${t('Edit', 'تعديل')}</a></div>
+              <a class="btn btn-xs btn-ghost" href="#/song/${esc(song.id)}/settings" id="pk-edit-settings">${icon('edit')}${t('Edit', 'تعديل')}</a></div>
             <ul class="checklist" id="pk-checklist">
               ${lines.map((l, i) => `<li><label class="pipe-check"><input type="checkbox" id="pk-chk-${i}" /><span class="pipe-box">${icon('check')}</span></label><span class="mono">${esc(l)}</span></li>`).join('')}
             </ul>
@@ -92,7 +92,7 @@ export function render(root, song, ctx) {
               <li>${t('Listen to both versions fully before touching the prompt — then log them in Takes.', 'استمع للنسختين كاملتين قبل تعديل النص — ثم سجّلهما في النسخ.')}</li>
             </ol>
             <div class="row"><a class="btn btn-sm" href="https://suno.com/create" target="_blank" rel="noopener" id="pk-open-suno">${icon('external')}${t('Open Suno Create', 'افتح Suno Create')}</a>
-              <a class="btn btn-sm btn-ghost" href="#/song/${song.id}/takes" id="pk-go-takes">${icon('takes')}${t('Log the take', 'سجّل النسخة')}</a></div>
+              <a class="btn btn-sm btn-ghost" href="#/song/${esc(song.id)}/takes" id="pk-go-takes">${icon('takes')}${t('Log the take', 'سجّل النسخة')}</a></div>
           </section>
         </aside>
       </div>
