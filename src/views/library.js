@@ -26,7 +26,7 @@ export function render(root, params) {
         <p class="lede">${t('800 ready Style Box briefs from your two volumes, grouped into 40 genre families with their recommended Exclude Styles. Filter by guitar, strings or Arabic/Khaleeji sound, copy one, or start a song from it.', '٨٠٠ موجز جاهز لصندوق الأسلوب من مجلديك، موزعة على ٤٠ عائلة موسيقية مع الاستبعادات الموصى بها. صفِّ بالجيتار أو الوتريات أو الطابع العربي/الخليجي، وانسخ أحدها أو ابدأ منه أغنية.')}</p></div>
     </header>
     <div class="toolbar">
-      <label class="input-icon toolbar-search">${icon('search')}<input class="input" id="lib-search" type="search" value="${esc(mem.q)}" placeholder="${t('Search genre, instrument, mood, BPM…', 'ابحث بالنوع أو الآلة أو المزاج أو BPM…')}" autocomplete="off" /></label>
+      <label class="input-icon toolbar-search">${icon('search')}<input class="input" id="lib-search" type="search" value="${esc(mem.q)}" placeholder="${t('Search genre, guitar, strings, mood…', 'ابحث بالنوع أو الجيتار أو الوتريات أو المزاج…')}" autocomplete="off" /></label>
       <div class="seg" id="lib-coll">
         ${[['all', 'All', 'الكل'], ['A', 'Vol. 1', 'المجلد ١'], ['B', 'Vol. 2', 'المجلد ٢'], ['fav', 'Favorites', 'المفضلة']].map(([id, en, ar]) => `<button type="button" data-coll="${id}" id="lib-coll-${id}" class="${mem.coll === id ? 'on' : ''}">${t(en, ar)}</button>`).join('')}
       </div>

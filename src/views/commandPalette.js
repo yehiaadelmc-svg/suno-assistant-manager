@@ -108,7 +108,7 @@ function buildItems() {
       search: `genre blueprint ${g.name.en} ${g.name.ar} ${g.sub.en} ${g.sub.ar}`,
       run: () => openNewSongModal({
         route: g.route,
-        language: g.id.startsWith('khaleeji') ? 'ar-gulf' : g.group === 'arabic' ? 'ar-eg' : 'en',
+        language: g.id === 'khaleeji-sawt' ? 'ar-kw' : g.id === 'khaleeji-samri' ? 'ar-kh' : g.group === 'arabic' ? 'ar-eg' : 'ar',
         palette: { genre: g.id, ...g.defaults },
       }),
     });

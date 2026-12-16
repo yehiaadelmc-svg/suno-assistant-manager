@@ -5,6 +5,7 @@ into a single JSON library consumed by the web app.
 Usage:
   gdrive readonly export <id> /tmp/res/p1.md --format md
   python3 scripts/parse_prompts.py /tmp/res/p1.md /tmp/res/p2.md > src/data/prompts.json
+  node scripts/clean_prompts.mjs
 """
 import json
 import re

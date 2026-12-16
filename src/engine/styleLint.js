@@ -1,34 +1,124 @@
-// Style Box analyzer — implements the guide's Style Box rules for Suno v6.
-// Returns metrics plus a list of findings: { level: 'error'|'warn'|'info'|'pass', id, msg:{en,ar}, fix? }
+// Style Box analyzer — implements the guide's Style Box rules for Suno v6,
+// including strict Forbidden Style Box Content enforcement and auto-cleanup:
+//   1. No BPM
+//   2. No specific musical key / pitch-locked tuning
+//   3. No vocal gender or gendered vocal register
+//   4. No word "live"
+//   5. No languages/dialects except Arabic, Egyptian, Khaleeji, Kuwaiti
 import { LIMITS, SPECTRAL_CLAUSE, FIREWALL_EXCLUDES, KARAOKE_EXCLUDES, KARAOKE_PHRASE } from './knowledge.js';
 
 const GENRE_WORDS = [
   'pop', 'rock', 'jazz', 'soul', 'neo-soul', 'r&b', 'rnb', 'funk', 'disco', 'house', 'techno', 'trap', 'drill', 'hip-hop', 'hip hop', 'rap', 'boom bap',
   'metal', 'metalcore', 'punk', 'grunge', 'indie', 'folk', 'country', 'bluegrass', 'americana', 'blues', 'gospel', 'reggae', 'dub', 'dancehall', 'reggaeton',
-  'salsa', 'bachata', 'tango', 'flamenco', 'bossa', 'samba', 'afrobeats', 'amapiano', 'highlife', 'ballad', 'lounge', 'swing', 'big band', 'edm', 'dubstep',
-  'drum & bass', 'drum and bass', 'dnb', 'garage', 'synthwave', 'synth-pop', 'city pop', 'k-pop', 'j-pop', 'anime', 'cinematic', 'orchestral', 'score',
-  'ambient', 'post-rock', 'neoclassical', 'classical', 'baroque', 'opera', 'chamber', 'choir', 'a cappella', 'tarab', 'shaabi', 'mahraganat', 'khaleeji',
+  'salsa', 'bachata', 'tango', 'flamenco', 'bossa', 'samba', 'afrobeats', 'afrobeat', 'amapiano', 'highlife', 'ballad', 'lounge', 'swing', 'big band', 'edm', 'dubstep',
+  'drum & bass', 'drum and bass', 'dnb', 'garage', 'synthwave', 'synth-pop', 'city pop', 'anime', 'cinematic', 'orchestral', 'score',
+  'ambient', 'post-rock', 'neoclassical', 'classical', 'baroque', 'opera', 'operatic', 'chamber', 'choir', 'a cappella', 'tarab', 'shaabi', 'mahraganat', 'khaleeji',
   'sawt', 'samri', 'khabiti', 'dabke', 'maqsoum', 'chiptune', 'lo-fi', 'lofi', 'chillhop', 'phonk', 'hyperpop', 'shoegaze', 'emo', 'ska', 'zouk',
   'musical', 'cabaret', 'show tune', 'soundtrack', 'trance', 'electro', 'electronic', 'breakbeat', 'jungle', 'downtempo', 'trip-hop', 'art-pop', 'chanson',
-  'mawwal', 'raï', 'rai', 'qawwali', 'fado', 'cumbia', 'merengue', 'kizomba', 'gqom', 'kwaito', 'soca', 'calypso', 'polka', 'waltz', 'march',
+  'mawwal', 'raï', 'rai', 'qawwali', 'fado', 'cumbia', 'merengue', 'kizomba', 'gqom', 'kwaito', 'soca', 'calypso', 'polka', 'waltz', 'march', 'bolero',
   'underscore', 'backing bed', 'minus-one', 'karaoke', 'accompaniment',
 ];
-const VOCAL_WORDS = ['male', 'female', 'vocal', 'vocals', 'voice', 'singer', 'baritone', 'tenor', 'alto', 'contralto', 'soprano', 'mezzo', 'falsetto', 'crooner', 'rapper', 'choir', 'belt', 'croon', 'lead', 'mc'];
-const GENDER_REGISTER = ['male', 'female', 'baritone', 'tenor', 'alto', 'contralto', 'soprano', 'mezzo', 'bass-baritone', 'man', 'woman', 'boy', 'girl'];
+const VOCAL_WORDS = ['vocal', 'vocals', 'voice', 'voices', 'singer', 'singers', 'vocalist', 'vocalists', 'duet', 'choir', 'belt', 'belted', 'croon', 'crooning', 'lead', 'mc', 'rapper', 'chant', 'chants', 'whispered', 'harmonies'];
 const VAGUE = ['emotional', 'masterpiece', 'amazing', 'beautiful', 'best', 'perfect', 'high quality', 'high-quality', 'awesome', 'incredible', 'epic masterpiece', 'viral', 'hit song', 'grammy', 'catchy', 'professional', 'studio quality', '4k', 'hd'];
 const LOW_END = ['deep', 'heavy', 'thick', 'dark', 'muddy', 'boomy', 'massive', 'sludgy', 'murky'];
 const AIR_WORDS = ['up front', 'upfront', 'high-end air', 'air', 'crisp', 'clarity', 'clear', 'open low-mids', 'open defined low-mids', 'ribbon', 'sparkl', 'presence', 'transient', 'silky', 'bright'];
-const ARABIC_GEO = ['arabic', 'arab', 'egyptian', 'egypt', 'khaleeji', 'gulf', 'kuwaiti', 'saudi', 'emirati', 'levantine', 'lebanese', 'syrian', 'iraqi', 'oriental', 'middle eastern', 'middle-eastern', 'maqam', 'darbuka', 'darabuka', 'tabla', 'riq', 'oud', 'qanun', 'saidi', 'baladi', 'maqsoum', 'shaabi', 'tarab'];
-const QUARTER_TONE_MAQAMS = ['rast', 'bayati', 'saba', 'sikah', 'huzam'];
-const STRICT_GRID = ['house', 'techno', 'trap', 'drill', 'dnb', 'drum & bass', 'drum and bass', 'dubstep', 'garage', 'trance', 'edm', 'phonk', 'hardstyle', 'jungle', 'four-on-the-floor', 'reggaeton', 'amapiano'];
-const FREE_FLOW = ['ballad', 'jazz', 'rubato', 'adagio', 'bossa', 'lounge', 'ambient', 'chamber', 'neoclassical', 'tarab', 'mawwal'];
+const ARABIC_GEO = ['arabic', 'arab', 'egyptian', 'egypt', 'khaleeji', 'kuwaiti', 'kuwait', 'cairo', 'oriental', 'middle eastern', 'middle-eastern', 'maqam', 'darbuka', 'darabuka', 'tabla', 'riq', 'oud', 'qanun', 'mirwas', 'teeran', 'tasfeeq', 'saidi', 'baladi', 'maqsoum', 'shaabi', 'tarab', 'sawt', 'samri', 'khabiti'];
 const ARTISTS = ['beyonce', 'beyoncé', 'drake', 'taylor swift', 'adele', 'the weeknd', 'billie eilish', 'ed sheeran', 'rihanna', 'kanye', 'eminem', 'bruno mars', 'michael jackson', 'amr diab', 'umm kulthum', 'om kalthoum', 'fairuz', 'fairouz', 'abdel halim', 'mohamed mounir', 'elissa', 'nancy ajram', 'tamer hosny', 'wegz', 'abdul majeed abdullah', 'mohammed abdu', 'kazem', 'capo', 'coldplay', 'radiohead', 'metallica', 'queen', 'beatles', 'daft punk'];
 
-const INSTRUMENT_WORDS = ['piano', 'guitar', 'bass', 'drums', 'kick', 'snare', 'rimshot', 'hi-hat', 'hi-hats', 'violin', 'viola', 'cello', 'strings', 'synth', 'pad', 'organ', 'rhodes', 'wurlitzer', 'sax', 'saxophone', 'trumpet', 'flugelhorn', 'trombone', 'brass', 'horn', 'flute', 'clarinet', 'oud', 'qanun', 'ney', 'darbuka', 'darabuka', 'tabla', 'riq', 'cajon', 'shaker', 'tambourine', 'harp', 'accordion', 'banjo', 'mandolin', 'ukulele', 'harmonica', 'marimba', 'vibraphone', '808', 'choir', 'percussion', 'congas', 'bongos', 'timpani', 'kanun', 'mizmar', 'rababa', 'frame drum', 'mirwas', 'teeran'];
+const INSTRUMENT_WORDS = ['piano', 'guitar', 'bass', 'drums', 'kick', 'snare', 'rimshot', 'hi-hat', 'hi-hats', 'violin', 'viola', 'cello', 'strings', 'synth', 'pad', 'organ', 'rhodes', 'wurlitzer', 'sax', 'saxophone', 'trumpet', 'flugelhorn', 'trombone', 'brass', 'horn', 'flute', 'clarinet', 'oud', 'qanun', 'ney', 'nay', 'darbuka', 'darabuka', 'tabla', 'riq', 'cajon', 'shaker', 'tambourine', 'harp', 'accordion', 'banjo', 'mandolin', 'ukulele', 'harmonica', 'marimba', 'vibraphone', '808', 'choir', 'percussion', 'congas', 'bongos', 'timpani', 'kanun', 'mizmar', 'rababa', 'frame drum', 'mirwas', 'teeran'];
+
+// Forbidden languages/dialects (everything outside Arabic, Egyptian, Khaleeji, Kuwaiti)
+export const ALLOWED_LANGUAGES = ['Arabic', 'Egyptian', 'Khaleeji', 'Kuwaiti'];
+
+const FORBIDDEN_LANG_WORDS = [
+  'english', 'french', 'spanish', 'portuguese', 'lusophone', 'italian', 'italo', 'german', 'dutch', 'flemish',
+  'japanese', 'korean', 'chinese', 'mandarin', 'cantonese', 'mandopop',
+  'hindi', 'urdu', 'punjabi', 'bengali', 'tamil', 'telugu', 'sanskrit', 'marathi', 'gujarati',
+  'persian', 'farsi', 'turkish', 'anatolian', 'greek', 'russian', 'ukrainian', 'czech', 'slovak',
+  'hungarian', 'romanian', 'bulgarian', 'serbian', 'croatian', 'bosnian', 'albanian', 'balkan',
+  'swedish', 'norwegian', 'danish', 'finnish', 'icelandic', 'scandinavian', 'nordic',
+  'irish', 'gaelic', 'scottish', 'welsh', 'celtic', 'british', 'britpop', 'american',
+  'hebrew', 'yiddish', 'armenian', 'georgian', 'kurdish', 'pashto', 'amharic', 'somali', 'tamasheq',
+  'swahili', 'yoruba', 'igbo', 'hausa', 'zulu', 'xhosa', 'wolof', 'lingala',
+  'pidgin', 'patois', 'creole', 'cajun',
+  'tagalog', 'filipino', 'thai', 'vietnamese', 'indonesian', 'malay', 'balinese', 'javanese', 'khmer', 'burmese', 'tibetan', 'mongolian',
+  'latin',
+  // Non-allowed regional dialects / national labels
+  'levantine', 'shami', 'lebanese', 'syrian', 'palestinian', 'jordanian', 'iraqi',
+  'saudi', 'bahraini', 'emirati', 'qatari', 'omani', 'yemeni', 'hijazi', 'gulf', 'khaliji', 'arabian', 'arabi',
+  'moroccan', 'algerian', 'tunisian', 'libyan', 'maghrebi', 'darija', 'sudanese', 'nubian', 'andalusian',
+  'cairene', 'alexandrian', 'upper-egyptian',
+  // Other language-linked demonyms & regional tags
+  'brazilian', 'mexican', 'cuban', 'cubano', 'dominican', 'puerto rican', 'colombian', 'argentine', 'peruvian', 'iberian',
+  'jamaican', 'trinidadian', 'trinidad', 'caribbean', 'antillean',
+  'nigerian', 'congolese', 'ghanaian', 'malian', 'tuareg', 'ethiopian', 'ethio', 'african',
+  'indian', 'hindustani', 'carnatic', 'bollywood', 'asian',
+  'k-pop', 'j-pop', 'j-rock', 'eurodance', 'european', 'parisian', 'viennese', 'thracian', 'romani', 'gypsy', 'verismo', 'uk',
+];
 
 const lc = (s) => (s || '').toLowerCase();
 const has = (text, word) => new RegExp(`(^|[^a-z])${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z]|$)`, 'i').test(text);
 const findAll = (text, words) => words.filter((w) => has(text, w));
+const uniq = (arr) => [...new Set(arr.map((x) => x.trim()).filter(Boolean))];
+
+// 1. Forbidden BPM detector
+export function findForbiddenBpm(text = '') {
+  const hits = text.match(/\b(?:at\s+|around\s+|approx\.?\s+|~\s*)?\d{2,3}(?:\s*[–-]\s*\d{2,3})?\s*bpm\b|\bbpm\b/gi) || [];
+  return uniq(hits);
+}
+
+// 2. Forbidden specific musical key / pitch-locked tuning detector
+const KEY_RES = [
+  /\b(?:in\s+the\s+key\s+of|key\s+of|pitched\s+in|tuned\s+to)\s+[A-Ga-g](?:[#b♯♭]|-(?:flat|sharp)|\s+(?:flat|sharp))?(?:\s*(?:major|minor|maj|min|dorian|phrygian|lydian|mixolydian|aeolian|locrian))?\b/gi,
+  /\b[A-G](?:[#b♯♭]|-(?:flat|sharp)|\s+(?:flat|sharp))?\s*(?:-|\s+)(?:major|minor|dorian|phrygian|lydian|mixolydian|aeolian|locrian|harmonic\s+minor|melodic\s+minor|standard)\b/g,
+  /\b[a-g](?:[#♯]|-(?:flat|sharp))(?:\s*(?:-|\s+)?(?:major|minor|maj|min|m|dorian|phrygian|lydian|mixolydian|aeolian|locrian))?\b/gi,
+  /\b(?:Bb|Eb|Ab|Db|Gb)(?:\s*(?:-|\s+)?(?:major|minor|maj|min|m))?\b/g,
+  /\b[A-G](?:maj|min|m)\b/g,
+  /\bdrop-[A-Ga-g][#b♯♭]?\b/gi,
+  /\bDADGAD\b/gi,
+  /\b[A-G]-clarinet\b/g,
+  /\b(?:minor-key|major-key|key-lift|key\s+modulation|key\s+change)\b/gi,
+  /\b(?:hijaz|rast|bayati|saba|nahawand|sikah|huzam|kurd|ajam|nikriz)\b/gi,
+];
+
+export function findForbiddenKeys(text = '') {
+  const hits = [];
+  for (const re of KEY_RES) {
+    const m = text.match(re);
+    if (m) hits.push(...m);
+  }
+  return uniq(hits);
+}
+
+// 3. Forbidden vocal gender / gendered vocal register detector
+const DIRECT_GENDER_RE = /\b(male-female|male|female|man|woman|men|women|boy|girl|boys|girls|boyish|girlish|masculine|feminine|frontman|frontwoman|diva|divas|crooner|crooners|co-ed|falsetto)\b/gi;
+const VOCAL_REGISTER_RE = /\b(bass-baritone|mezzo-soprano|baritone-tenor|falsetto-tenor|baritone|tenor|alto|contralto|soprano|mezzo)\b(?!\s+(?:(?:and|&|or)\s+(?:baritone|tenor|alto|soprano)\s+)?(?:sax|saxophone|guitar|flute|horn|trombone|clarinet|ukulele|recorder)s?\b)/gi;
+
+export function findForbiddenGender(text = '') {
+  const g1 = text.match(DIRECT_GENDER_RE) || [];
+  const g2 = text.match(VOCAL_REGISTER_RE) || [];
+  return uniq([...g1, ...g2]);
+}
+
+// 4. Forbidden word "live" detector
+export function findForbiddenLive(text = '') {
+  return uniq(text.match(/\blive\b/gi) || []);
+}
+
+// 5. Forbidden languages detector (only Arabic, Egyptian, Khaleeji, Kuwaiti allowed)
+const FORBIDDEN_LANG_RE = new RegExp(
+  `(^|[^a-zA-Z])(${FORBIDDEN_LANG_WORDS.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?=[^a-zA-Z]|$)`,
+  'gi',
+);
+
+export function findForbiddenLanguages(text = '') {
+  const hits = [];
+  let m;
+  FORBIDDEN_LANG_RE.lastIndex = 0;
+  while ((m = FORBIDDEN_LANG_RE.exec(text)) !== null) hits.push(m[2]);
+  if (/\bPolish\b/.test(text)) hits.push('Polish');
+  return uniq(hits);
+}
 
 export function splitExclude(ex) {
   return (ex || '').split(/[,;\n]/).map((s) => s.trim()).filter(Boolean);
@@ -48,13 +138,39 @@ export function analyzeStyle(style, exclude = '', ctx = {}) {
   const genres = findAll(first120, GENRE_WORDS);
   const vocals = findAll(first120, VOCAL_WORDS);
   const instruments = findAll(low, INSTRUMENT_WORDS);
-  const hasBpm = /\b\d{2,3}\s*bpm\b/i.test(text);
 
-  const metrics = { chars, sentences: sentences.length, commas, instruments: instruments.length, hasBpm, genres, vocals };
+  const badBpm = findForbiddenBpm(text);
+  const badKeys = findForbiddenKeys(text);
+  const badGender = findForbiddenGender(text);
+  const badLive = findForbiddenLive(text);
+  const badLangs = findForbiddenLanguages(text);
+  const forbiddenCount = badBpm.length + badKeys.length + badGender.length + badLive.length + badLangs.length;
+
+  const metrics = { chars, sentences: sentences.length, commas, instruments: instruments.length, forbiddenCount, genres, vocals };
 
   if (!chars) {
     add('info', 'empty', 'Start with a sub-genre + era anchor, or load a prompt from the library.', 'ابدأ بنوع فرعي مقترن بحقبة، أو حمّل أمراً من المكتبة.');
     return { metrics, findings, score: 0 };
+  }
+
+  // Strict Forbidden Style Box Content (5 rules)
+  if (badBpm.length) {
+    add('error', 'forbidden-bpm', `Forbidden Style Box content — BPM (${badBpm.slice(0, 3).join(', ')}). Remove numeric BPM and describe the rhythmic pocket instead.`, `محتوى ممنوع في صندوق الأسلوب — سرعة BPM (${badBpm.slice(0, 3).join('، ')}). احذف رقم السرعة وصِف الإحساس الإيقاعي بدلاً منه.`, 'scrub-forbidden');
+  }
+  if (badKeys.length) {
+    add('error', 'forbidden-key', `Forbidden Style Box content — specific key/tuning (${badKeys.slice(0, 3).join(', ')}). Leave the key unlocked.`, `محتوى ممنوع في صندوق الأسلوب — مفتاح أو مقام محدد (${badKeys.slice(0, 3).join('، ')}). اترك الطبقة الموسيقية مفتوحة.`, 'scrub-forbidden');
+  }
+  if (badGender.length) {
+    add('error', 'forbidden-gender', `Forbidden Style Box content — vocal gender/register (${badGender.slice(0, 4).join(', ')}). Keep vocal descriptions gender-neutral.`, `محتوى ممنوع في صندوق الأسلوب — جنس أو طبقة المغني (${badGender.slice(0, 4).join('، ')}). اجعل وصف الصوت محايداً بلا جنس.`, 'scrub-forbidden');
+  }
+  if (badLive.length) {
+    add('error', 'forbidden-live', 'Forbidden Style Box content — the word “live” summons concert crowd bleed and PA reverb. Use studio/acoustic room wording.', 'محتوى ممنوع في صندوق الأسلوب — كلمة «live» تستدعي ضجيج الجمهور وصدى المسرح. استخدم أوصاف الاستوديو والغرفة.', 'scrub-forbidden');
+  }
+  if (badLangs.length) {
+    add('error', 'forbidden-lang', `Forbidden Style Box content — language/origin (${badLangs.slice(0, 4).join(', ')}). Only Arabic, Egyptian, Khaleeji, and Kuwaiti are allowed.`, `محتوى ممنوع في صندوق الأسلوب — لغة/هوية غير مسموحة (${badLangs.slice(0, 4).join('، ')}). المسموح فقط: Arabic وEgyptian وKhaleeji وKuwaiti.`, 'scrub-forbidden');
+  }
+  if (forbiddenCount === 0) {
+    add('pass', 'forbidden-clean', 'Zero forbidden terms (no BPM, key, vocal gender, “live”, or non-allowed languages).', 'خالٍ من المحظورات الخمسة (بلا BPM أو مفتاح موسيقي أو جنس صوتي أو كلمة live أو لغات غير مسموحة).');
   }
 
   // Length window
@@ -73,17 +189,12 @@ export function analyzeStyle(style, exclude = '', ctx = {}) {
   if (!genres.length) add('warn', 'genre-front', 'No clear genre in the first 120 characters — attention weight is highest at the start.', 'لا يوجد نوع واضح في أول ١٢٠ حرفاً — وزن الانتباه أعلى في المطلع.');
   else add('pass', 'genre-front-ok', `Genre anchored early: ${genres.slice(0, 3).join(', ')}.`, `النوع مثبّت في المطلع: ${genres.slice(0, 3).join('، ')}.`);
 
-  if (ctx.voiceAttached) {
-    const gr = findAll(low, GENDER_REGISTER);
-    if (gr.length) add('warn', 'voice-gender', `A Voice is attached — remove gender/register words (${gr.join(', ')}); the Voice already carries them.`, `بصمة Voice مرفقة — احذف أوصاف الجنس والطبقة (${gr.join('، ')})؛ البصمة تحملها مسبقاً.`);
-    else add('pass', 'voice-gender-ok', 'Voice attached and no gender/register words — clean.', 'بصمة مرفقة بلا أوصاف جنس أو طبقة — سليم.');
-  } else if (!ctx.instrumental) {
-    if (!vocals.length) add('warn', 'vocal-front', 'Genre and voice should both sit inside the first 120 characters (Vocals-First rule).', 'يجب أن يقع النوع والصوت معاً ضمن أول ١٢٠ حرفاً (قاعدة الصوت أولاً).');
-    else add('pass', 'vocal-front-ok', 'Voice described inside the first 120 characters.', 'الصوت موصوف ضمن أول ١٢٠ حرفاً.');
-    if (!/\b(male|female|man|woman|boy|girl|duet|choir)\b/i.test(text)) add('warn', 'gender', '75% of creators leave the voice on default and get look-alike vocals. State male or female explicitly.', '٧٥٪ من الصناع يتركون الصوت افتراضياً فيحصلون على أصوات متشابهة. حدد male أو female صراحة.');
+  if (!ctx.instrumental && !ctx.karaoke && !ctx.voiceAttached) {
+    if (!vocals.length) add('warn', 'vocal-front', 'Genre and gender-neutral vocal character should both sit inside the first 120 characters.', 'يُفضّل ذكر النوع والطابع الصوتي (دون تحديد الجنس) ضمن أول ١٢٠ حرفاً.');
+    else add('pass', 'vocal-front-ok', 'Gender-neutral vocal anchor inside the first 120 characters.', 'طابع الغناء مثبّت ضمن أول ١٢٠ حرفاً بلا تحديد جنس.');
   }
 
-  // Forbidden constructs
+  // Other forbidden constructs
   const neg = text.match(/\b(no|without|avoid|never|don'?t|non)\s+[a-z0-9-]+/gi);
   if (neg) add('error', 'negation', `Inline negation (${[...new Set(neg)].slice(0, 3).join(', ')}) often summons the very element. Move it to Exclude Styles as a bare noun.`, `النفي داخل الأسلوب (${[...new Set(neg)].slice(0, 3).join('، ')}) يستدعي العنصر المنفي ذاته. انقله إلى Exclude Styles كاسم مجرد.`, 'move-negations');
   if (/[[\]]/.test(text)) add('error', 'brackets', 'Square brackets belong in the Lyrics Box, not the Style Box.', 'الأقواس المربعة مكانها صندوق الكلمات لا صندوق الأسلوب.');
@@ -103,12 +214,6 @@ export function analyzeStyle(style, exclude = '', ctx = {}) {
   if (!hasAir) add('warn', 'spectral', 'No v6 spectral compensation clause — add air/clarity wording at the end.', 'لا توجد جملة تعويض طيفي لـ v6 — أضف وصف الهواء والنقاء في الختام.', 'append-spectral');
   else add('pass', 'spectral-ok', 'Spectral compensation present — counters v6’s 2–12 kHz roll-off.', 'جملة التعويض الطيفي موجودة — تعالج انحدار 2–12 kHz.');
 
-  // BPM schools
-  const strict = findAll(low, STRICT_GRID);
-  const free = findAll(low, FREE_FLOW);
-  if (strict.length && !hasBpm) add('info', 'bpm-strict', `Strict-grid style (${strict[0]}) — an explicit BPM curbs v6’s slow drift on Duration: Auto.`, `أسلوب ذو إيقاع صارم (${strict[0]}) — رقم BPM صريح يكبح نزوع v6 للبطء.`);
-  if (free.length && hasBpm && !strict.length) add('info', 'bpm-free', 'Expressive style with a fixed BPM — consider replacing it with a bass-kick lock phrase for natural flex.', 'أسلوب تعبيري برقم BPM ثابت — جرّب استبداله بجملة قفل الباص بالركلة لمرونة طبيعية.');
-
   // Instrument count
   if (instruments.length > 7) add('warn', 'players', `${instruments.length} instruments named — 3–5 kinetic players avoid 1–3 kHz collisions with the singer.`, `${instruments.length} آلات مذكورة — ٣–٥ آلات حركية تمنع التصادم مع المغني في 1–3 kHz.`);
   else if (instruments.length > 5) add('info', 'players-rhythm', `${instruments.length} instrument words (rhythm section included) — make sure only 3–5 are melodic players competing near the voice.`, `${instruments.length} كلمات آلات (مع قسم الإيقاع) — تأكد أن ٣–٥ فقط آلات لحنية قريبة من نطاق الصوت.`);
@@ -122,10 +227,6 @@ export function analyzeStyle(style, exclude = '', ctx = {}) {
     else add('pass', 'firewall-ok', 'Firewall intact — no Arabic/geographic cue in the opening slot.', 'جدار العزل سليم — لا إشارة عربية أو جغرافية في المطلع.');
     const missing = FIREWALL_EXCLUDES.filter((w) => !exItems.some((x) => x.includes(w)));
     if (missing.length) add('warn', 'firewall-ex', `Arm Exclude Styles with: ${missing.join(', ')}.`, `سلّح Exclude Styles بـ: ${missing.join('، ')}.`, 'add-firewall');
-  }
-  if (ctx.route === 'regional') {
-    const mq = findAll(low, QUARTER_TONE_MAQAMS);
-    if (mq.length && !/quarter-tone|microtonal/i.test(text)) add('warn', 'maqam', `Maqam ${mq.join(', ')} needs “quarter-tone scale tuning, microtonal quarter-tone inflections” to break equal-temperament bias.`, `مقام ${mq.join('، ')} يحتاج إلى quarter-tone scale tuning, microtonal quarter-tone inflections لكسر انحياز السلم المتساوي.`);
   }
 
   // Karaoke / minus-one
@@ -148,6 +249,113 @@ export function analyzeStyle(style, exclude = '', ctx = {}) {
   const weights = { error: 18, warn: 7, info: 2, pass: 0 };
   const score = Math.max(0, Math.min(100, 100 - findings.reduce((s, f) => s + weights[f.level], 0)));
   return { metrics, findings, score };
+}
+
+// Deterministic scrubber for all 5 Forbidden Style Box rules ----------------
+export function scrubForbiddenStyle(style = '') {
+  let s = String(style || '').trim();
+  if (!s) return '';
+
+  // 1. Remove BPM numbers & "at/around NNN BPM"
+  s = s.replace(/\b(?:at\s+|around\s+|approx\.?\s+|~\s*)?\d{2,3}(?:\s*[–-]\s*\d{2,3})?\s*bpm\b/gi, '');
+  s = s.replace(/\bbpm\b/gi, '');
+
+  // 2. Clean specific musical keys & pitch-locked tunings
+  s = s.replace(/\b(?:in\s+the\s+key\s+of|key\s+of|pitched\s+in|tuned\s+to)\s+[A-Ga-g](?:[#b♯♭]|-(?:flat|sharp)|\s+(?:flat|sharp))?(?:\s*(?:major|minor|maj|min|dorian|phrygian|lydian|mixolydian|aeolian|locrian))?\b/gi, '');
+  s = s.replace(/\bin\s+[A-G](?:[#b♯♭]|-(?:flat|sharp)|\s+(?:flat|sharp))?\s*(?:-|\s+)(?:major|minor|dorian|phrygian|lydian|mixolydian|aeolian|locrian)\b/g, '');
+  s = s.replace(/\b[A-G](?:[#b♯♭]|-(?:flat|sharp)|\s+(?:flat|sharp))?\s*(?:-|\s+)(?:major|minor|dorian|phrygian|lydian|mixolydian|aeolian|locrian)\b/g, 'expressive harmonic');
+  s = s.replace(/\b[A-G][#b♯♭]?-standard\b/g, 'downtuned');
+  s = s.replace(/\b[a-g](?:[#♯]|-(?:flat|sharp))(?:\s*(?:-|\s+)?(?:major|minor|maj|min|m|dorian|phrygian|lydian|mixolydian|aeolian|locrian))?\b/gi, 'harmonic');
+  s = s.replace(/\b(?:Bb|Eb|Ab|Db|Gb)(?:\s*(?:-|\s+)?(?:major|minor|maj|min|m))?\b/g, 'warm harmonic');
+  s = s.replace(/\b[A-G](?:maj|min|m)\b/g, '');
+  s = s.replace(/\bdrop-[A-Ga-g][#b♯♭]?\b/gi, 'low downtuned');
+  s = s.replace(/\bDADGAD\b/gi, 'open-modal');
+  s = s.replace(/\b[A-G]-clarinet\b/g, 'woody clarinet');
+  s = s.replace(/\bminor-key\b/gi, 'melancholic');
+  s = s.replace(/\bmajor-key\b/gi, 'open-harmonic');
+  s = s.replace(/\b(?:half-step\s+)?key(?:-|\s+)(?:lift|modulation|change)\b/gi, 'harmonic lift');
+  s = s.replace(/\b(?:maqam\s+)?(?:hijaz|rast|bayati|saba|nahawand|sikah|huzam|kurd|ajam|nikriz)\b/gi, 'microtonal');
+
+  // 3. Clean "live" -> natural studio / acoustic room equivalents
+  s = s.replace(/\belectronic-(?:meets-)?live\b/gi, 'hybrid electronic-acoustic');
+  s = s.replace(/\blive-and-MPC\b/gi, 'acoustic-and-MPC');
+  s = s.replace(/\blive-off-the-floor\b/gi, 'organic studio');
+  s = s.replace(/\blive-room\b/gi, 'warm studio-room');
+  s = s.replace(/\blive\s+room\b/gi, 'studio room');
+  s = s.replace(/\blive-band\b/gi, 'full-band');
+  s = s.replace(/\blive\s+band\b/gi, 'studio band');
+  s = s.replace(/\blive-studio\b/gi, 'organic-studio');
+  s = s.replace(/\blive\s+studio\b/gi, 'warm studio');
+  s = s.replace(/\blive-drum\b/gi, 'acoustic-drum');
+  s = s.replace(/\blive\s+drums\b/gi, 'organic acoustic drums');
+  s = s.replace(/\blive-brass\b/gi, 'punchy-brass');
+  s = s.replace(/\blive\b/gi, 'organic');
+
+  // 4. Clean vocal gender & gendered vocal registers (protecting instrument registers like tenor sax / baritone guitar)
+  const instProt = [];
+  s = s.replace(/\b((?:baritone|tenor|alto|soprano)(?:\s+(?:and|&|or)\s+(?:baritone|tenor|alto|soprano))?\s+(?:sax|saxophone|guitar|flute|horn|trombone|clarinet|ukulele|recorder)s?)\b/gi, (_, m) => {
+    instProt.push(m);
+    return `__INST_REG_${instProt.length - 1}__`;
+  });
+
+  s = s.replace(/\b(?:male\s+and\s+female|female\s+and\s+male|male-female|co-ed)\s+duet\b/gi, 'two-voice duet');
+  s = s.replace(/\b(?:male\s+and\s+female|female\s+and\s+male|male\s*\/\s*female|female\s*\/\s*male)\b/gi, 'layered');
+  s = s.replace(/\b(?:male|female)-register\b/gi, 'expressive');
+  s = s.replace(/\bfalsetto-tenor\b/gi, 'head-voice vocal');
+  s = s.replace(/\bfalsetto\b/gi, 'head-voice');
+  s = s.replace(/\b(?:diva|divas)\b/gi, 'powerhouse vocal');
+  s = s.replace(/\b(?:crooner|crooners)\b/gi, 'close-miked vocalist');
+  s = s.replace(/\b(?:(?:male|female)\s+)?(?:bass-baritone|mezzo-soprano|baritone-tenor|baritone|tenor|alto|contralto|soprano|mezzo)\b/gi, 'lead vocal');
+  s = s.replace(/\b(?:male-female|male|female|man|woman|men|women|boy|girl|boys|girls|boyish|girlish|masculine|feminine|frontman|frontwoman|co-ed)\b/gi, '');
+  s = s.replace(/\blead vocal\s+(?=(?:lead\s+)?(?:vocal|vocals|vocalist|voice|mc|rapper|duet|choir)\b)/gi, '');
+  s = s.replace(/\b(vocal|vocals|lead)\s+lead vocal\b/gi, '$1');
+  s = s.replace(/\bpowerhouse vocal\s+(?=vocal|vocals|lead\b)/gi, 'powerhouse ');
+
+  s = s.replace(/__INST_REG_(\d+)__/g, (_, i) => instProt[Number(i)]);
+
+  // 5. Normalize regional variants to allowed {Arabic, Egyptian, Khaleeji, Kuwaiti} & strip all other languages
+  s = s.replace(/\b(?:Arabian\s+Gulf|Gulf|Khaliji|Saudi|Bahraini|Emirati|Qatari|Omani|Hijazi)\b/gi, 'Khaleeji');
+  s = s.replace(/\b(?:Upper-Egyptian|Cairene|Alexandrian)\b/gi, 'Egyptian');
+  s = s.replace(/\b(?:Levantine|Shami|Lebanese(?:-dialect)?|Syrian|Palestinian|Jordanian|Iraqi|Moroccan|Algerian|Tunisian|Maghrebi|Darija|Sudanese|Nubian|Yemeni|Andalusian)\s+Arabic\b/gi, 'Arabic');
+  s = s.replace(/\b(?:Levantine|Shami|Lebanese(?:-dialect)?)\b/gi, 'Arabic');
+  s = s.replace(/\bFrench[- ]horn(s?)\b/gi, 'orchestral horn$1');
+  s = s.replace(/\bK-pop\b/gi, 'modern dance-pop');
+  s = s.replace(/\bJ-pop\b/gi, 'bright synth-pop');
+  s = s.replace(/\bJ-rock\b/gi, 'melodic alt-rock');
+  s = s.replace(/\bMandopop\b/gi, 'orchestral pop');
+  s = s.replace(/\bItalo-disco\b/gi, 'analog synth-disco');
+  s = s.replace(/\bBritpop\b/gi, 'melodic guitar-pop');
+  s = s.replace(/\bEurodance\b/gi, 'high-energy club dance');
+  s = s.replace(/\bEthio-jazz\b/gi, 'modal groove-jazz');
+  s = s.replace(/\bSpaghetti-Western(?:\s+frontier)?\b/gi, 'desert-frontier');
+  s = s.replace(/\bAfro-(?:Cuban|Peruvian|Brazilian|Celtic|Caribbean)\b/gi, 'polyrhythmic');
+  s = s.replace(/\bEast-African-influenced\b/gi, 'polyrhythmic');
+  s = s.replace(/\bUK[- ]garage\b/gi, '2-step garage');
+  s = s.replace(/\bUK[- ](?:drill|bass|funky|hardcore|club|style)\b/gi, (m) => m.replace(/^UK[- ]/i, ''));
+  s = s.replace(/\bbilingual\b/gi, 'expressive');
+
+  // Remove "in <ForbiddenLang> (and|/ <ForbiddenLang>)" and hyphenated language compounds cleanly
+  const langPat = FORBIDDEN_LANG_WORDS.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  s = s.replace(new RegExp(`\\bin\\s+(?:${langPat}|Polish)(?:\\s*(?:and|\\/|-)\\s*(?:${langPat}|Polish))*\\b`, 'gi'), '');
+  s = s.replace(new RegExp(`\\b(?:${langPat})(?:[-/](?:${langPat}|accented|dialect|style|inspired|tinged|influenced|club|primitive))+\\b`, 'gi'), '');
+  s = s.replace(new RegExp(`\\b(?:${langPat})\\b`, 'gi'), '');
+  s = s.replace(/\bPolish\b/g, '');
+
+  // Tidy orphan hyphens/slashes, duplicate adjacent words, articles, punctuation, and sentence capitalization
+  s = s.replace(/(^|[\s,;])[-–/]+(?=\s|[,;.]|$)/g, '$1');
+  s = s.replace(/-(?=[\s,;.]|$)/g, '');
+  s = s.replace(/(?<=^|[\s,;])-/g, '');
+  s = s.replace(/\s{2,}/g, ' ');
+  s = s.replace(/\b([a-zA-Z]{3,})\s+\1\b/gi, '$1');
+  s = s.replace(/\b(a|an)\s+(?=[aeiouAEIOU]\w*\b)/g, (_, art) => (art[0] === 'A' ? 'An ' : 'an '));
+  s = s.replace(/\ban\s+(?=[^aeiouAEIOU\s]\w*\b)/gi, (m) => (m[0] === 'A' ? 'A ' : 'a '));
+  s = s.replace(/(?<=^|\s)(?:in|with|and|of)\s*(?=[,;.]|$)/gi, '');
+  s = s.replace(/\s+,/g, ',').replace(/\s+;/g, ';').replace(/\s+\./g, '.');
+  s = s.replace(/,(?:\s*,)+/g, ',').replace(/,\s*;/g, ';').replace(/;(?:\s*;)+/g, ';').replace(/[,;]\s*\./g, '.');
+  s = s.replace(/(^|;\s*),\s*/g, '$1');
+  s = s.replace(/\s{2,}/g, ' ').trim();
+  s = s.replace(/(^|\.\s+)([a-z])/g, (_, pre, ch) => pre + ch.toUpperCase());
+  return s;
 }
 
 // Quick fixes ---------------------------------------------------------------
@@ -186,6 +394,7 @@ export function composeSlots(slots, vocalsFirst = false) {
 }
 
 export function applyStyleFix({ style = '', exclude = '' }, fix) {
+  if (fix === 'scrub-forbidden') return { style: scrubForbiddenStyle(style), exclude };
   if (fix === 'append-spectral') return { style: appendSpectral(style), exclude };
   if (fix === 'move-negations') return moveNegations(style, exclude);
   if (fix === 'add-firewall') return { style, exclude: mergeExclude(exclude, FIREWALL_EXCLUDES) };

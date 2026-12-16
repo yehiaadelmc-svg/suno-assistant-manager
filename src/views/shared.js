@@ -12,10 +12,9 @@ import {
 
 export const LANGS = [
   { id: 'ar-eg', en: 'Egyptian Arabic', ar: 'مصري' },
-  { id: 'ar-gulf', en: 'Gulf / Kuwaiti Arabic', ar: 'خليجي / كويتي' },
-  { id: 'ar-lev', en: 'Levantine Arabic', ar: 'شامي' },
-  { id: 'en', en: 'English', ar: 'إنجليزي' },
-  { id: 'other', en: 'Other / bilingual', ar: 'أخرى / ثنائي اللغة' },
+  { id: 'ar-kw', en: 'Kuwaiti Arabic', ar: 'كويتي' },
+  { id: 'ar-kh', en: 'Khaleeji Arabic', ar: 'خليجي' },
+  { id: 'ar', en: 'Arabic', ar: 'عربي' },
 ];
 
 export const ROUTES = [
@@ -214,8 +213,10 @@ export function openNewSongModal(prefill = {}) {
         q('#ns-string-sec').value = preset.defaults.stringSection;
         q('#ns-string-style').value = preset.defaults.stringStyle;
         if (!langTouched) {
-          if (preset.id.startsWith('khaleeji')) q('#ns-lang').value = 'ar-gulf';
+          if (preset.id === 'khaleeji-sawt') q('#ns-lang').value = 'ar-kw';
+          else if (preset.id === 'khaleeji-samri') q('#ns-lang').value = 'ar-kh';
           else if (preset.group === 'arabic') q('#ns-lang').value = 'ar-eg';
+          else q('#ns-lang').value = 'ar';
         }
         if (preset.id === 'hiphop-boombap') q('#ns-mode').value = 'hiphop';
         else if (/ballad/.test(preset.identity)) q('#ns-mode').value = 'ballad';

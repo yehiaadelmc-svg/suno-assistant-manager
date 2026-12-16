@@ -1,5 +1,6 @@
 // Local-first store (localStorage) with a minimal pub/sub.
 import { PLANS, COSTS } from './engine/knowledge.js';
+import { scrubForbiddenStyle } from './engine/styleLint.js';
 import {
   DEFAULT_PALETTE, GENRE_PRESETS, GUITAR_KINDS, GUITAR_STYLES,
   STRING_SECTIONS, STRING_STYLES, PLAYER_PLACEMENTS, applyPaletteToSong,
@@ -8,6 +9,14 @@ import {
 const KEY = 'sam.v1';
 const uid = (p = '') => p + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
 const nowISO = () => new Date().toISOString();
+
+const VALID_LANGS = new Set(['ar-eg', 'ar-kw', 'ar-kh', 'ar']);
+export function normalizeLanguage(raw) {
+  const s = String(raw ?? 'ar-eg').trim();
+  if (VALID_LANGS.has(s)) return s;
+  if (s === 'ar-gulf') return 'ar-kh';
+  return 'ar';
+}
 
 export function newSong(partial = {}) {
   const { applyPalette = false, ...rest } = partial;
@@ -36,6 +45,7 @@ export function newSong(partial = {}) {
     createdAt: nowISO(),
     updatedAt: nowISO(),
     ...rest,
+    language: normalizeLanguage(rest.language ?? 'ar-eg'),
     palette: { ...DEFAULT_PALETTE, ...(rest.palette || {}) },
     voiceAttached,
     duet,
@@ -57,7 +67,7 @@ export function newSong(partial = {}) {
 
 const DEMO_LYRICS = `[Short Instrumental Intro | Felt Piano, Solo Cello | Unhurried Rubato Sway]
 
-[Verse 1 | Sparse Felt Piano, Nylon Guitar | Intimate Male Vocal]
+[Verse 1 | Sparse Felt Piano, Nylon Guitar | Intimate Close Vocal]
 كُبّايةْ شاي على الشبّاك
 بِرْدِتْ وأنا مِسْتَنّيك
 والنور في أوضتك لِسّه
@@ -67,7 +77,7 @@ const DEMO_LYRICS = `[Short Instrumental Intro | Felt Piano, Solo Cello | Unhurr
 وأنا ما بقولْش لِحَدّ
 إنّي بعدّ الخطاوي
 
-[Chorus | Soft Brush Drums, Unison Violins | Expressive Male Lead]
+[Chorus | Soft Brush Drums, Unison Violins | Expressive Belted Lead]
 قَرَّبْ... ولو خطوة
 خلّي المسافة تهدى
 أنا مِشْ عايز وعود
@@ -99,7 +109,7 @@ function demoSong() {
     language: 'ar-eg',
     route: 'firewall',
     mode: 'ballad',
-    style: 'Intimate contemporary chamber pop ballad, close warm male baritone, unhurried adagio sway; behind-the-beat fretless bass locking softly with dry rimshot and kick; conversational Egyptian Arabic phrasing, dry close-up verses opening into a soulful belted final chorus; close-miked felt piano, fingerpicked nylon guitar, solo cello, expressive bowed solo violin with fluid portamento slides entering only in the middle break; vocal way up front, open defined low-mids, clear high-end air, crisp transients.',
+    style: 'Intimate contemporary chamber pop ballad, close warm expressive lead vocal, unhurried adagio sway; behind-the-beat fretless bass locking softly with dry rimshot and kick; conversational Egyptian Arabic phrasing, dry close-up verses opening into a soulful belted final chorus; close-miked felt piano, fingerpicked nylon guitar, solo cello, expressive bowed solo violin with fluid portamento slides entering only in the middle break; vocal way up front, open defined low-mids, clear high-end air, crisp transients.',
     exclude: 'darbuka, tabla, riq, oriental percussion, autotune',
     palette: {
       genre: 'ar-west-ballad',
@@ -174,6 +184,7 @@ export function setAiKey(nextKey, remember = state.settings.rememberKey) {
 function defaults() {
   return {
     version: 1,
+    schemaRev: 2,
     settings: { lang: navigator.language?.startsWith('ar') ? 'ar' : 'en', rememberKey: false, aiModel: 'gemini-4-hydrogen', handle: '' },
     budget: { plan: 'premier', credits: PLANS.premier.credits, downloads: PLANS.premier.downloads, cycleStart: nowISO().slice(0, 10) },
     ledger: [],
@@ -197,12 +208,13 @@ function sanitizeState(rawObj, base = defaults()) {
   const songs = Array.isArray(rawObj.songs) ? rawObj.songs.filter((x) => x && typeof x === 'object').map((rawSong) => {
     const id = mapId(rawSong.id, 's_', songIdMap);
     const rp = rawSong.palette && typeof rawSong.palette === 'object' ? rawSong.palette : {};
+    const mappedGenre = rp.genre === 'latin-flamenco' ? 'flamenco-bolero' : rp.genre;
     const clean = newSong({
       ...rawSong,
       applyPalette: false,
       id,
       title: String(rawSong.title ?? ''),
-      language: String(rawSong.language ?? 'ar-eg').slice(0, 24),
+      language: normalizeLanguage(rawSong.language),
       route: pickEnum(rawSong.route, VALID_ROUTES, 'general'),
       mode: pickEnum(rawSong.mode, VALID_MODES, 'standard'),
       style: String(rawSong.style ?? ''),
@@ -219,7 +231,7 @@ function sanitizeState(rawObj, base = defaults()) {
         ? Object.fromEntries(['identity', 'pulse', 'vocal', 'players', 'arc', 'spectral'].map((k) => [k, String(rawSong.slots[k] ?? '')]))
         : { identity: '', pulse: '', vocal: '', players: '', arc: '', spectral: '' },
       palette: {
-        genre: pickEnum(rp.genre, VALID_GENRES, DEFAULT_PALETTE.genre),
+        genre: pickEnum(mappedGenre, VALID_GENRES, DEFAULT_PALETTE.genre),
         guitarKind: pickEnum(rp.guitarKind, VALID_GUITAR_KINDS, DEFAULT_PALETTE.guitarKind),
         guitarStyle: pickEnum(rp.guitarStyle, VALID_GUITAR_STYLES, DEFAULT_PALETTE.guitarStyle),
         guitarWhere: pickEnum(rp.guitarWhere, VALID_PLACEMENTS, DEFAULT_PALETTE.guitarWhere),
@@ -272,7 +284,7 @@ function sanitizeState(rawObj, base = defaults()) {
     id: SAFE_ID_RE.test(String(rl.id ?? '')) ? String(rl.id) : uid('l_'),
     date: String(rl.date || nowISO()),
     songId: rl.songId ? (songIdMap.get(String(rl.songId)) || (SAFE_ID_RE.test(String(rl.songId)) ? String(rl.songId) : '')) : undefined,
-    versionId: rl.versionId ? (verIdMap.get(String(rl.versionId)) || (SAFE_ID_RE.test(String(rl.versionId)) ? String(rl.versionId) : '')) : undefined,
+    versionId: rl.versionId ? (verIdMap.get(String(versionIdOf(rl))) || (SAFE_ID_RE.test(String(rl.versionId)) ? String(rl.versionId) : '')) : undefined,
     kind: pickEnum(rl.kind, VALID_LEDGER_KINDS, 'other'),
     credits: Math.max(0, finiteNum(rl.credits, 0)),
     note: String(rl.note ?? '').slice(0, 120),
@@ -286,6 +298,7 @@ function sanitizeState(rawObj, base = defaults()) {
 
   return {
     version: 1,
+    schemaRev: 2,
     settings: {
       lang: rawSet.lang === 'ar' ? 'ar' : rawSet.lang === 'en' ? 'en' : base.settings.lang,
       rememberKey: Boolean(rawSet.rememberKey ?? base.settings.rememberKey),
@@ -304,6 +317,8 @@ function sanitizeState(rawObj, base = defaults()) {
     songs,
   };
 }
+
+function versionIdOf(rl) { return rl.versionId; }
 
 let state = load();
 const subs = new Set();
@@ -325,14 +340,22 @@ function load() {
       return base;
     }
     const parsed = JSON.parse(raw);
-    // One-time migration if an older sam.v1 blob still contained settings.aiKey.
     if (parsed?.settings?.aiKey && !aiKeyMem) {
       aiKeyMem = String(parsed.settings.aiKey).trim();
       try { localStorage.setItem(AI_PERSIST_KEY, aiKeyMem); } catch { /* ignore */ }
       parsed.settings.rememberKey = true;
     }
     if (!Array.isArray(parsed.masteringDone) && Array.isArray(legacyMastering)) parsed.masteringDone = legacyMastering;
-    return sanitizeState(parsed, base);
+    const needsClean = !parsed.schemaRev || parsed.schemaRev < 2;
+    const cleanState = sanitizeState(parsed, base);
+    if (needsClean) {
+      cleanState.songs.forEach((s) => {
+        if (s.style) s.style = scrubForbiddenStyle(s.style);
+        if (s.slots) Object.keys(s.slots).forEach((k) => { if (s.slots[k]) s.slots[k] = scrubForbiddenStyle(s.slots[k]); });
+      });
+      try { localStorage.setItem(KEY, JSON.stringify(cleanState)); } catch { /* ignore */ }
+    }
+    return cleanState;
   } catch {
     return defaults();
   }

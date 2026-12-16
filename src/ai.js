@@ -2,6 +2,7 @@
 // stored in sessionStorage by default (or localStorage when Remember is enabled) and sent only to Google.
 import { getState, getAiKey } from './store.js';
 import { SPECTRAL_CLAUSE } from './engine/knowledge.js';
+import { scrubForbiddenStyle } from './engine/styleLint.js';
 
 const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 
@@ -47,19 +48,23 @@ export async function callGemini({ system, input, schema, maxTokens = 4096, sign
   }
 }
 
-const STYLE_SYSTEM = `You are a Suno v6 production engineer. Write a Style Box ("producer's creative brief") for Suno Custom Mode following these rules exactly:
-- 385–650 characters, 3–6 production sentences separated by semicolons, in English.
-- Six slots in order: (1) precise sub-genre + era/studio anchor (max two sub-influences, never artist names); (2) pulse/groove + bass-kick lock (explicit BPM only for strict grids like house/trap; otherwise describe the pocket); (3) 5D vocal architecture: gender + at least three of register, texture, performance arc, mic placement; (4) 3–5 instruments tied to physical playing verbs, never two lead instruments fighting the singer; (5) sectional energy arc, widening the final chorus through vocal delivery rather than added clutter; (6) end with a v6 spectral compensation clause such as "${SPECTRAL_CLAUSE}".
-- Genre and voice must both appear in the first 120 characters.
+const STYLE_SYSTEM = `You are a Suno v6 production engineer. Write a Style Box ("producer's creative brief") for Suno Custom Mode following these rules strictly:
+- 385–650 characters, 3–6 production sentences separated by semicolons, written in studio production phrasing.
+- Six slots in order: (1) precise sub-genre + era/studio anchor + gender-neutral vocal anchor (max two sub-influences, never artist names); (2) rhythmic pulse/groove + bass-kick lock (describe feel and subdivision only — NEVER include any BPM number); (3) gender-neutral vocal texture, mic proximity, phrasing arc & allowed dialect; (4) 3–5 instruments tied to physical playing verbs, never two lead instruments fighting the singer; (5) sectional energy arc, widening the final chorus through vocal delivery rather than added clutter; (6) end with a v6 spectral compensation clause such as "${SPECTRAL_CLAUSE}".
+- STRICT FORBIDDEN CONTENT (NEVER output any of these in slots or style):
+  1. NO BPM numbers or the word "BPM".
+  2. NO specific musical keys, maqam names, or pitch-named tunings (no C minor, F# major, drop-D, Hijaz, etc.).
+  3. NO vocal gender or gendered registers (no male, female, man, woman, boy, girl, baritone, tenor, alto, contralto, soprano, mezzo, diva, crooner, falsetto).
+  4. NO word "live" anywhere (never write live, live-room, live-band, live drums — use studio room or organic acoustic instead).
+  5. NO language, dialect, or national-linguistic names EXCEPT "Arabic", "Egyptian", "Khaleeji", and "Kuwaiti".
 - Never write negations ("no X"), square brackets, DSP numbers (LUFS, dB, ratios, %), timestamps or vague words like emotional/masterpiece.
-- If the vocal is Arabic over a purely Western arrangement, apply the Genre-Slot Firewall: no Arabic/geographic word in the first 100 characters; mention the dialect only inside the vocal slot (e.g. "conversational Egyptian Arabic phrasing"); exclusions must include darbuka, tabla, riq, oriental percussion.
-- If a saved Voice is attached, omit gender and register words.
+- If the vocal is Arabic over a purely Western arrangement, apply the Genre-Slot Firewall: no Arabic/geographic word in the first 100 characters; mention the dialect only inside the vocal slot (e.g. "conversational Egyptian Arabic phrasing" or "expressive Kuwaiti Arabic vocal cadence"); exclusions must include darbuka, tabla, riq, oriental percussion.
 - Put all exclusions in "exclude" as 2–5 bare nouns without the word "no".`;
 
-export function draftStyle({ idea, route, voiceAttached, instrumental, karaoke, signal }) {
-  return callGemini({
+export async function draftStyle({ idea, route, voiceAttached, instrumental, karaoke, signal }) {
+  const out = await callGemini({
     system: STYLE_SYSTEM,
-    input: `Song idea (may be Arabic or English): ${idea}\nRoute: ${route}${voiceAttached ? '\nA saved Voice is attached.' : ''}${instrumental ? '\nInstrumental = On.' : ''}${karaoke ? '\nThis is a minus-one karaoke backing bed: use accompaniment wording, never "instrumental", no solo instruments; exclude lead melody, solos, counter-melodies, vocal-like instrumental hooks.' : ''}`,
+    input: `Song idea: ${idea}\nRoute: ${route}${voiceAttached ? '\nA saved Voice is attached.' : ''}${instrumental ? '\nInstrumental = On.' : ''}${karaoke ? '\nThis is a minus-one karaoke backing bed: use accompaniment wording, never "instrumental", no solo instruments; exclude lead melody, solos, counter-melodies, vocal-like instrumental hooks.' : ''}`,
     signal,
     schema: {
       type: 'object',
@@ -76,6 +81,11 @@ export function draftStyle({ idea, route, voiceAttached, instrumental, karaoke, 
       required: ['slots', 'style', 'exclude'],
     },
   });
+  if (out?.style) out.style = scrubForbiddenStyle(out.style);
+  if (out?.slots && typeof out.slots === 'object') {
+    for (const k of Object.keys(out.slots)) out.slots[k] = scrubForbiddenStyle(out.slots[k]);
+  }
+  return out;
 }
 
 const LYRIC_SYSTEM = `You are a professional Egyptian (Cairene) lyricist and Suno v6 lyric engineer.

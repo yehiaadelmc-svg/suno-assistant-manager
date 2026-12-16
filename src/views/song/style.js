@@ -49,7 +49,7 @@ export function render(root, song, ctx) {
             <button class="btn btn-sm" id="st-copy" type="button">${icon('copy')}${t('Copy', 'نسخ')}</button>
           </div>
         </div>
-        <textarea class="textarea code" id="st-style" rows="7" spellcheck="false" dir="ltr" placeholder="Late-night neo-soul studio ballad; laid-back behind-the-beat rimshot and kick locked with gliding fingerstyle bass; breathy male baritone-tenor…">${esc(song.style)}</textarea>
+        <textarea class="textarea code" id="st-style" rows="7" spellcheck="false" dir="ltr" placeholder="Late-night neo-soul studio ballad, warm close-miked lead vocal; laid-back behind-the-beat rimshot and kick locked with gliding fingerstyle bass; conversational Egyptian Arabic phrasing…">${esc(song.style)}</textarea>
         <div class="meter-wrap">
           <div class="meter" id="st-meter" aria-hidden="true">
             <span class="zone" style="inset-inline-start:${(LIMITS.styleMin / LIMITS.styleMax) * 100}%; width:${((LIMITS.styleIdeal - LIMITS.styleMin) / LIMITS.styleMax) * 100}%"></span>
@@ -60,6 +60,7 @@ export function render(root, song, ctx) {
         </div>
         <div class="front-window" id="st-front" dir="ltr"></div>
         <div class="row quick-fixes">
+          <button class="btn btn-xs" data-fix="scrub-forbidden" id="st-fix-forbidden" type="button">${icon('wand')}${t('Clean forbidden terms', 'تنظيف المحظورات')}</button>
           <button class="btn btn-xs" data-fix="append-spectral" id="st-fix-spectral" type="button">${icon('wand')}${t('Append v6 spectral clause', 'أضف جملة التعويض الطيفي')}</button>
           <button class="btn btn-xs" data-fix="move-negations" id="st-fix-neg" type="button">${icon('wand')}${t('Move negations to Exclude', 'انقل النفي إلى الاستبعاد')}</button>
           ${song.karaoke ? `<button class="btn btn-xs" data-fix="karaoke-phrase" id="st-fix-kara" type="button">${icon('wand')}${t('Insert -1 accompaniment wording', 'أدرج صياغة المرافقة -1')}</button>` : ''}
@@ -88,7 +89,6 @@ export function render(root, song, ctx) {
           ${SLOTS.map((s) => `
           <div class="slot" data-slot="${s.id}">
             <div class="slot-head"><span class="slot-n">${num(s.n)}</span><div><strong>${esc(L(s.title))}</strong><p class="faint small">${esc(L(s.hint))}</p></div></div>
-            ${s.id === 'vocal' && song.voiceAttached ? `<p class="slot-warn small">${icon('alert')}${t('Voice attached — skip gender and register here.', 'بصمة مرفقة — تجاهل الجنس والطبقة هنا.')}</p>` : ''}
             <textarea class="textarea code slot-input" rows="2" dir="ltr" id="slot-${s.id}" data-slot-input="${s.id}" placeholder="${esc(s.placeholder)}">${esc(song.slots?.[s.id] || '')}</textarea>
             <div class="chips">${s.chips.map((c, ci) => `<button class="chip" type="button" id="slot-chip-${s.id}-${ci}" data-chip="${s.id}" data-val="${esc(c)}">${icon('plus')}${esc(c.length > 60 ? c.slice(0, 58) + '…' : c)}</button>`).join('')}</div>
           </div>`).join('')}
@@ -135,7 +135,7 @@ export function render(root, song, ctx) {
       <div><dt>${t('Characters', 'الأحرف')}</dt><dd>${num(m.chars)}</dd></div>
       <div><dt>${t('Sentences', 'الجمل')}</dt><dd>${num(m.sentences || 0)}</dd></div>
       <div><dt>${t('Players', 'الآلات')}</dt><dd>${num(m.instruments || 0)}</dd></div>
-      <div><dt>BPM</dt><dd>${m.hasBpm ? t('set', 'محدد') : '—'}</dd></div>`;
+      <div><dt>${t('Rules', 'القواعد')}</dt><dd class="${m.forbiddenCount ? 'red' : v ? 'green' : ''}">${v ? (m.forbiddenCount ? num(m.forbiddenCount) : t('Clean', 'سليم')) : '—'}</dd></div>`;
     root.querySelector('#st-findings').innerHTML = renderFindings(res.findings);
     ctx.refreshBadges();
   };
@@ -469,7 +469,7 @@ function openAiDraft(song, onApply) {
     wide: true,
     body: `
       <div class="field"><label for="ai-idea">${t('Describe the song (any language)', 'صِف الأغنية (بأي لغة)')}</label>
-        <textarea class="textarea" id="ai-idea" rows="4" dir="auto" placeholder="${t('e.g. A late-night Egyptian love song, warm male voice, jazzy piano and a violin solo in the middle…', 'مثلاً: أغنية حب مصرية ليلية، صوت رجالي دافئ، بيانو جازي وصولو كمان في المنتصف…')}">${esc(song.notes || '')}</textarea></div>
+        <textarea class="textarea" id="ai-idea" rows="4" dir="auto" placeholder="${t('e.g. A late-night Kuwaiti or Egyptian love song, intimate close-miked vocal, jazzy piano and a violin solo in the middle…', 'مثلاً: أغنية حب كويتية أو مصرية ليلية، صوت حميمي قريب، بيانو جازي وصولو كمان في المنتصف…')}">${esc(song.notes || '')}</textarea></div>
       <div id="ai-out"></div>`,
     actions: [
       { label: t('Close', 'إغلاق') },

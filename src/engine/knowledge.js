@@ -80,23 +80,23 @@ export const PIPELINE = [
     body: { en: 'Comp from Take Lanes, check timing (Shift-C), export 32-bit WAV / 12 stems outside the monthly cap, master to −14 LUFS ±0.5, ≤ −1.0 dBTP.', ar: 'ادمج أفضل المقاطع من Take Lanes، افحص التوقيت (Shift-C)، صدّر 32-bit WAV أو ١٢ مساراً خارج سقف التنزيل، وماستر عند −14 LUFS ±0.5 وسقف ≤ −1.0 dBTP.' } },
 ];
 
-// The 6-Slot Style Box Algorithm, with curated chips from the guide.
+// The 6-Slot Style Box Algorithm, with curated chips obeying the 5 forbidden rules.
 export const SLOTS = [
   { id: 'identity', n: 1,
     title: { en: 'Identity, era & place', ar: 'الهوية والحقبة والمكان' },
-    hint: { en: 'A precise sub-genre anchored to an era or studio scene. Max two sub-influences, no artist names.', ar: 'نوع فرعي دقيق مقترن بحقبة أو مشهد استوديوي. مؤثران فرعيان كحد أقصى وبلا أسماء فنانين.' },
-    placeholder: 'Late-90s neo-soul studio ballad',
-    chips: ['Late-90s neo-soul studio ballad', '1960s Latin jazz lounge bossa nova', 'Small-ensemble vocal jazz', 'Late-70s tight studio funk', 'Intimate contemporary chamber pop ballad', 'Atmospheric slow romantic rock ballad', 'Modern Khaleeji orchestral pop', 'Egyptian art-pop'] },
+    hint: { en: 'A precise sub-genre anchored to an era or studio scene. Max two sub-influences, no artist names or non-allowed languages.', ar: 'نوع فرعي دقيق مقترن بحقبة أو مشهد استوديوي. مؤثران فرعيان كحد أقصى وبلا أسماء فنانين أو لغات غير مسموحة.' },
+    placeholder: 'Late-90s neo-soul studio ballad, warm close-miked lead vocal',
+    chips: ['Late-90s neo-soul studio ballad', '1960s intimate bossa nova lounge jazz', 'Small-ensemble vocal jazz', 'Late-70s tight studio funk', 'Intimate contemporary chamber pop ballad', 'Atmospheric slow romantic rock ballad', 'Modern Khaleeji orchestral pop', 'Modern Kuwaiti Sawt ballad', 'Egyptian art-pop'] },
   { id: 'pulse', n: 2,
     title: { en: 'Pulse, groove & bass-kick lock', ar: 'النبض والجيب الإيقاعي وقفل الباص بالركلة' },
-    hint: { en: 'Explicit BPM for strict grids (house, trap, drill). For ballads and jazz, describe the pocket instead.', ar: 'رقم BPM صريح للإيقاعات الصارمة (هاوس، تراب). أما البالاد والجاز فصِف الجيب الإيقاعي بدلاً منه.' },
+    hint: { en: 'Describe rhythmic pocket, subdivision and bass-kick lock — never write a numeric BPM, specific key, or the word “live”.', ar: 'صِف الجيب الإيقاعي والتقسيم وقفل الباص بالركلة — يُمنع كتابة رقم BPM أو مفتاح موسيقي أو كلمة live.' },
     placeholder: 'unhurried adagio sway with behind-the-beat fretless bass locking softly with dry rimshot and kick',
-    chips: ['unhurried adagio sway with behind-the-beat fretless bass locking softly with dry rimshot and kick', '122 BPM four-on-the-floor deep house', '140 BPM half-time trap', 'laid-back behind-the-beat rimshot and kick locked with gliding fingerstyle bass', 'unhurried brushed late-night sway', 'Saidi Maqsoum darabuka groove', 'double-headed Mirwas, resonant Teeran frame drums and polyrhythmic Tasfeeq hand-claps'] },
+    chips: ['unhurried adagio sway with behind-the-beat fretless bass locking softly with dry rimshot and kick', 'driving four-on-the-floor deep house kick locked with rolling sub-bass', 'heavy half-time trap pocket with crisp snare and sub-808 glide', 'laid-back behind-the-beat rimshot and kick locked with gliding fingerstyle bass', 'unhurried brushed late-night sway', 'Saidi Maqsoum darabuka groove', 'double-headed Mirwas, resonant Teeran frame drums and polyrhythmic Tasfeeq hand-claps'] },
   { id: 'vocal', n: 3,
-    title: { en: '5D vocal architecture', ar: 'الهندسة الخماسية للصوت البشري' },
-    hint: { en: 'Gender + at least three of: register, texture, performance arc, mic placement. Skip gender/register when a saved Voice is attached.', ar: 'الجنس + ثلاثة أبعاد على الأقل: الطبقة، الملمس، حركة الأداء، موضع الميكروفون. احذف الجنس والطبقة عند إرفاق بصمة Voice.' },
-    placeholder: 'breathy male baritone-tenor, conversational dry close-up verses opening into a soulful belted final chorus',
-    chips: ['breathy male baritone-tenor', 'warm female alto', 'husky resonant', 'gritty rasp', 'conversational dry close-up verses opening into a soulful belted final chorus', 'close-miked with subtle slapback', 'wet backing harmonies wide in stereo', 'conversational Egyptian Arabic phrasing', 'expressive Kuwaiti Gulf vocal cadence'] },
+    title: { en: 'Vocal texture, mic & dialect', ar: 'ملمس الغناء والميكروفون واللهجة' },
+    hint: { en: 'Texture, performance arc, mic placement & allowed language (Arabic, Egyptian, Khaleeji, Kuwaiti) — never state vocal gender.', ar: 'الملمس، حركة الأداء، موضع الميكروفون، واللغة المسموحة (عربي، مصري، خليجي، كويتي) — يُمنع ذكر جنس المغني.' },
+    placeholder: 'breathy close-miked lead vocal, conversational dry verses opening into a soulful belted final chorus',
+    chips: ['breathy close-miked lead vocal', 'warm expressive lead vocal', 'husky resonant vocal texture', 'gritty soulful rasp', 'conversational dry close-up verses opening into a soulful belted final chorus', 'close-miked with subtle slapback', 'wet backing harmonies wide in stereo', 'conversational Egyptian Arabic phrasing', 'expressive Kuwaiti Arabic vocal cadence', 'expressive Khaleeji Arabic phrasing', 'expressive Arabic vocal phrasing'] },
   { id: 'players', n: 4,
     title: { en: 'Kinetic players & 1–3 kHz ownership', ar: 'الآلات الحركية وملكية نطاق 1–3 kHz' },
     hint: { en: '3–5 instruments tied to physical playing verbs; never two lead instruments fighting the singer at once.', ar: '٣–٥ آلات مرتبطة بأفعال عزف فيزيائية؛ لا تتصادم آلتان قياديتان مع المغني في اللحظة ذاتها.' },
@@ -111,7 +111,7 @@ export const SLOTS = [
     title: { en: 'v6 spectral compensation & ending', ar: 'التعويض الطيفي لـ v6 وقفل النهاية' },
     hint: { en: 'v6 loses 2–3.4 dB at 2–12 kHz. Close every dense prompt with an air/clarity clause and a resolved ending.', ar: 'يفقد v6 من 2 إلى 3.4 dB في نطاق 2–12 kHz. اختم كل أمر كثيف بجملة هواء ونقاء ونهاية محسومة.' },
     placeholder: 'vocal way up front, open defined low-mids, clear high-end air, crisp transients, controlled low end, stable tonal balance',
-    chips: ['vocal way up front, open defined low-mids, clear high-end air, crisp transients, controlled low end, stable tonal balance', 'silky ribbon-mic highs', 'complete every written lyric before a resolved intimate outro', 'natural room sound, clear vocal focus'] },
+    chips: ['vocal way up front, open defined low-mids, clear high-end air, crisp transients, controlled low end, stable tonal balance', 'silky ribbon-mic highs', 'complete every written lyric before a resolved intimate outro', 'natural studio room sound, clear vocal focus'] },
 ];
 
 export const SPECTRAL_CLAUSE = 'vocal way up front, open defined low-mids, clear high-end air, crisp transients, controlled low end, stable tonal balance';
@@ -122,15 +122,15 @@ export const KARAOKE_PHRASE = 'accompaniment arrangement, minus-one backing bed,
 // Compound section headers — ready to insert into the Lyrics Box.
 export const TAG_TEMPLATES = [
   '[Short Instrumental Intro | Felt Piano, Solo Cello | Unhurried Rubato Sway]',
-  '[Verse 1 | Sparse Felt Piano, Nylon Guitar | Intimate Male Vocal]',
+  '[Verse 1 | Sparse Felt Piano, Nylon Guitar | Intimate Close Vocal]',
   '[Pre-Chorus | Gradual Lift | Breathy Rising Delivery]',
-  '[Chorus | Soft Brush Drums, Unison Violins | Expressive Male Lead]',
+  '[Chorus | Soft Brush Drums, Unison Violins | Expressive Belted Lead]',
   '[Verse 2 | Walking Bass Enters | Conversational Delivery]',
   '[Bridge | Stripped Piano | Hushed Close Vocal]',
   '[Instrumental Break | Solo Violin | Portamento Slides]',
   '[Final Chorus | Full Band | Belted Stacked Harmonies]',
   '[Outro | Solo Felt Piano, Fading Cello | Intimate Whispered Cadence]',
-  '[Male Vocal]', '[Female Vocal]', '[Duet Vocals]',
+  '[Lead Vocal]', '[Harmony Vocal]', '[Duet Vocals]',
   '[End]',
 ];
 

@@ -15,12 +15,17 @@ globalThis.localStorage = makeStorage();
 globalThis.sessionStorage = makeStorage();
 if (!globalThis.navigator) globalThis.navigator = { language: 'en-US' };
 
-const { analyzeStyle, applyStyleFix, moveNegations, appendSpectral, composeSlots } = await import('../src/engine/styleLint.js');
+import fs from 'node:fs';
+
+const {
+  analyzeStyle, applyStyleFix, moveNegations, appendSpectral, composeSlots, scrubForbiddenStyle,
+} = await import('../src/engine/styleLint.js');
+const { SLOTS } = await import('../src/engine/knowledge.js');
 const { analyzeLyrics, stripLineEndCommas, ensureEnd, stripFullTashkeel } = await import('../src/engine/lyricsLint.js');
 const { advise, nextLowLoad, lintSettings } = await import('../src/engine/advisor.js');
 const {
   GENRE_PRESETS, GUITAR_KINDS, GUITAR_STYLES, STRING_SECTIONS, STRING_STYLES,
-  buildGuitarClause, buildStringsClause, checkPaletteCollision, applyPaletteToSong,
+  buildGuitarClause, buildStringsClause, checkPaletteCollision,
   injectInstrumentClause, paletteSectionTags, LIBRARY_SONIC_FILTERS,
 } = await import('../src/engine/palettes.js');
 const store = await import('../src/store.js');
@@ -28,6 +33,7 @@ const store = await import('../src/store.js');
 test('analyzeStyle scores demo song cleanly and flags firewall/negation defects', () => {
   const demo = store.getState().songs[0];
   const ok = analyzeStyle(demo.style, demo.exclude, { route: 'firewall', voiceAttached: false, instrumental: false, karaoke: false });
+  assert.equal(ok.metrics.forbiddenCount, 0, 'demo song must have 0 forbidden terms');
   assert.ok(ok.score >= 90, `expected demo style score >= 90, got ${ok.score}`);
 
   const bad = analyzeStyle('Egyptian pop ballad with no drums, [Verse], -14 LUFS, silence at 0:45', 'no autotune', { route: 'firewall' });
@@ -40,8 +46,53 @@ test('analyzeStyle scores demo song cleanly and flags firewall/negation defects'
   assert.ok(ids.has('ex-no'));
 });
 
+test('5 Forbidden Style Box rules detect BPM, key, vocal gender, "live", and non-allowed languages, and scrubForbiddenStyle cleans them', () => {
+  const dirty = '122 BPM Spanish house in C minor, breathy male baritone and female diva, live-room drums, English and French vocals; smoky tenor saxophone, warm Kuwaiti and Egyptian and Khaleeji Arabic phrasing, 80s studio polish.';
+  const before = analyzeStyle(dirty, '');
+  const beforeIds = new Set(before.findings.map((f) => f.id));
+  assert.ok(beforeIds.has('forbidden-bpm'));
+  assert.ok(beforeIds.has('forbidden-key'));
+  assert.ok(beforeIds.has('forbidden-gender'));
+  assert.ok(beforeIds.has('forbidden-live'));
+  assert.ok(beforeIds.has('forbidden-lang'));
+
+  const fixed = applyStyleFix({ style: dirty, exclude: '' }, 'scrub-forbidden');
+  const after = analyzeStyle(fixed.style, '');
+  assert.equal(after.metrics.forbiddenCount, 0, `expected 0 forbidden terms after scrub, got: ${after.findings.filter((f) => f.id.startsWith('forbidden-')).map((f) => f.msg.en).join(' | ')}`);
+  // Preserves allowed languages, instrument registers, and non-language "polish"
+  assert.match(fixed.style, /tenor saxophone/);
+  assert.match(fixed.style, /Kuwaiti/);
+  assert.match(fixed.style, /Egyptian/);
+  assert.match(fixed.style, /Khaleeji/);
+  assert.match(fixed.style, /Arabic/);
+  assert.match(fixed.style, /studio polish/);
+  assert.ok(!/\blive\b/i.test(fixed.style));
+  assert.ok(!/\bbpm\b/i.test(fixed.style));
+});
+
+test('all 800 prompts in prompts.json and all 6-slot composer chips have zero forbidden Style Box terms', () => {
+  const lib = JSON.parse(fs.readFileSync(new URL('../src/data/prompts.json', import.meta.url), 'utf8'));
+  assert.equal(lib.prompts.length, 800);
+  for (const p of lib.prompts) {
+    const rText = analyzeStyle(p.text, '');
+    assert.equal(rText.metrics.forbiddenCount, 0, `Prompt ${p.id} text has forbidden content: ${rText.findings.filter((f) => f.id.startsWith('forbidden-')).map((f) => f.msg.en).join('; ')}`);
+    const rTitle = analyzeStyle(p.title, '');
+    assert.equal(rTitle.metrics.forbiddenCount, 0, `Prompt ${p.id} title "${p.title}" has forbidden content`);
+  }
+  for (const cat of lib.categories) {
+    const rCat = analyzeStyle(cat.name, '');
+    assert.equal(rCat.metrics.forbiddenCount, 0, `Category ${cat.id} "${cat.name}" has forbidden content`);
+  }
+  for (const slot of SLOTS) {
+    assert.equal(analyzeStyle(slot.placeholder, '').metrics.forbiddenCount, 0, `Slot ${slot.id} placeholder has forbidden content`);
+    for (const chip of slot.chips) {
+      assert.equal(analyzeStyle(chip, '').metrics.forbiddenCount, 0, `Slot ${slot.id} chip "${chip}" has forbidden content`);
+    }
+  }
+});
+
 test('moveNegations, appendSpectral, and composeSlots transform briefs deterministically', () => {
-  const moved = moveNegations('Warm neo-soul ballad, male baritone, no autotune, without drums; felt piano.', 'lo-fi hiss');
+  const moved = moveNegations('Warm neo-soul ballad, close-miked lead vocal, no autotune, without drums; felt piano.', 'lo-fi hiss');
   assert.ok(!/\bno autotune\b/i.test(moved.style));
   assert.match(moved.exclude, /autotune/);
   assert.match(moved.exclude, /drums/);
@@ -49,9 +100,9 @@ test('moveNegations, appendSpectral, and composeSlots transform briefs determini
   const spec = appendSpectral('Warm jazz trio; upright bass');
   assert.match(spec, /clear high-end air/);
 
-  const slots = { identity: 'late-90s neo-soul', pulse: '68 BPM pocket', vocal: 'warm male baritone' };
-  assert.match(composeSlots(slots, false), /^Late-90s neo-soul; 68 BPM pocket; warm male baritone\.$/);
-  assert.match(composeSlots(slots, true), /^Warm male baritone; late-90s neo-soul; 68 BPM pocket\.$/);
+  const slots = { identity: 'late-90s neo-soul', pulse: 'laid-back swung pocket', vocal: 'warm close-miked vocal' };
+  assert.match(composeSlots(slots, false), /^Late-90s neo-soul; laid-back swung pocket; warm close-miked vocal\.$/);
+  assert.match(composeSlots(slots, true), /^Warm close-miked vocal; late-90s neo-soul; laid-back swung pocket\.$/);
 });
 
 test('analyzeLyrics validates compound meta-tags, instrumental break <75%, and selective tashkeel', () => {
@@ -87,7 +138,7 @@ test('advise routes models, gates, and low-load UTC window', () => {
   assert.ok(setIds.has('set-weird'));
 });
 
-test('all 16 genre presets with guitar and strings combinations score >= 92 in analyzeStyle inside 385–650 chars', () => {
+test('all 16 genre presets with guitar and strings combinations score >= 92 in analyzeStyle with 0 forbidden terms inside 385–650 chars', () => {
   assert.equal(GENRE_PRESETS.length, 16);
   assert.ok(GUITAR_KINDS.length >= 12);
   assert.ok(GUITAR_STYLES.length >= 9);
@@ -98,24 +149,32 @@ test('all 16 genre presets with guitar and strings combinations score >= 92 in a
     const pal = { genre: preset.id, ...preset.defaults };
     const song = store.newSong({
       title: preset.name.en,
-      language: preset.id.startsWith('khaleeji') ? 'ar-gulf' : preset.group === 'arabic' ? 'ar-eg' : 'en',
+      language: preset.id === 'khaleeji-sawt' ? 'ar-kw' : preset.id === 'khaleeji-samri' ? 'ar-kh' : preset.group === 'arabic' ? 'ar-eg' : 'ar',
       palette: pal,
       applyPalette: true,
     });
     const res = analyzeStyle(song.style, song.exclude, { route: song.route, voiceAttached: false, instrumental: false, karaoke: false });
     const errs = res.findings.filter((f) => f.level === 'error');
+    assert.equal(res.metrics.forbiddenCount, 0, `${preset.id} had forbidden terms`);
     assert.equal(errs.length, 0, `${preset.id} had errors: ${errs.map((e) => e.id).join(', ')}`);
     assert.ok(res.metrics.chars >= 385 && res.metrics.chars <= 650, `${preset.id} length ${res.metrics.chars} outside 385–650`);
     assert.ok(res.score >= 92, `${preset.id} scored ${res.score} (${res.findings.filter((f) => f.level !== 'pass').map((f) => f.id).join(', ')})`);
   }
 
   // Special modes: Voice attached, Duet, and Minus-one (-1) bed
-  const voiceSong = store.newSong({ voiceAttached: true, language: 'ar-gulf', palette: { genre: 'ar-west-neosoul', guitarKind: 'archtop', guitarStyle: 'percussive-jazz', guitarWhere: 'bed', stringSection: 'chamber', stringStyle: 'legato-swells', stringWhere: 'chorus-lift' }, applyPalette: true });
+  const voiceSong = store.newSong({ voiceAttached: true, language: 'ar-kw', palette: { genre: 'ar-west-neosoul', guitarKind: 'archtop', guitarStyle: 'percussive-jazz', guitarWhere: 'bed', stringSection: 'chamber', stringStyle: 'legato-swells', stringWhere: 'chorus-lift' }, applyPalette: true });
   const voiceRes = analyzeStyle(voiceSong.style, voiceSong.exclude, { route: voiceSong.route, voiceAttached: true, instrumental: false, karaoke: false });
+  assert.equal(voiceRes.metrics.forbiddenCount, 0);
   assert.ok(voiceRes.score >= 92, `voiceAttached score ${voiceRes.score}`);
+
+  const duetSong = store.newSong({ duet: true, language: 'ar-kh', palette: { genre: 'ar-west-ballad', guitarKind: 'nylon', guitarStyle: 'fingerpicked', guitarWhere: 'bed', stringSection: 'solo-violin-east', stringStyle: 'portamento', stringWhere: 'break-solo' }, applyPalette: true });
+  const duetRes = analyzeStyle(duetSong.style, duetSong.exclude, { route: duetSong.route, voiceAttached: false, instrumental: false, karaoke: false });
+  assert.equal(duetRes.metrics.forbiddenCount, 0);
+  assert.ok(duetRes.score >= 92, `duet score ${duetRes.score}`);
 
   const karaSong = store.newSong({ karaoke: true, palette: { genre: 'ar-west-ballad', guitarKind: 'nylon', guitarStyle: 'fingerpicked', guitarWhere: 'bed', stringSection: 'chamber', stringStyle: 'legato-swells', stringWhere: 'chorus-lift' }, applyPalette: true });
   const karaRes = analyzeStyle(karaSong.style, karaSong.exclude, { route: karaSong.route, voiceAttached: false, instrumental: true, karaoke: true });
+  assert.equal(karaRes.metrics.forbiddenCount, 0);
   assert.ok(karaRes.score >= 90, `karaoke score ${karaRes.score}: ${karaRes.findings.map((f) => f.id).join(', ')}`);
 });
 
@@ -131,7 +190,7 @@ test('guitar & strings clause builders, in-place injection, 1–3 kHz collision 
   assert.ok(checkPaletteCollision({ guitarKind: 'crunch', guitarStyle: 'blues-bends', guitarWhere: 'turnarounds', stringSection: 'none' }, true));
 
   // Inject and then swap guitar clause without clobbering the rest of the brief
-  const baseBrief = 'Intimate chamber ballad, warm male baritone; fretless bass and rimshot; close-miked felt piano; vocal way up front, clear high-end air.';
+  const baseBrief = 'Intimate chamber ballad, warm close-miked lead vocal; fretless bass and rimshot; close-miked felt piano; vocal way up front, clear high-end air.';
   const g1 = buildGuitarClause({ guitarKind: 'nylon', guitarStyle: 'fingerpicked', guitarWhere: 'bed' });
   const withNylon = injectInstrumentClause(baseBrief, g1, 'guitar');
   assert.match(withNylon, /nylon-string guitar playing delicate fingerpicked arpeggios/);
@@ -140,6 +199,7 @@ test('guitar & strings clause builders, in-place injection, 1–3 kHz collision 
   const swapped = injectInstrumentClause(withNylon, g2, 'guitar');
   assert.ok(!/nylon-string/.test(swapped), 'previous guitar clause should be replaced cleanly');
   assert.match(swapped, /hollowbody jazz archtop guitar voicing percussive minor-ninth chords answering vocal turnarounds/);
+  assert.equal(scrubForbiddenStyle(swapped), swapped);
 
   // Dynamic lyrics section tags reflect chosen rig
   const tags = paletteSectionTags({ guitarKind: 'flamenco', guitarStyle: 'rasgueado', guitarWhere: 'intro-outro', stringSection: 'solo-violin-east', stringStyle: 'portamento', stringWhere: 'break-solo' });

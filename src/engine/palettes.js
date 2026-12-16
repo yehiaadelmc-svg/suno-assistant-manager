@@ -1,6 +1,8 @@
 // Curated Suno v6 Sonic Palettes: Genres, Guitar Kinds & Playing Styles,
 // and Strings Sections & Bowing Styles — engineered around Kinetic ADSR
-// Players, 1–3 kHz vocal pocket ownership, and the Genre-Slot Firewall.
+// Players, 1–3 kHz vocal pocket ownership, the Genre-Slot Firewall, and
+// strict compliance with the 5 Forbidden Style Box rules (zero BPM, zero
+// specific keys, zero vocal gender, zero "live", only Arabic/Egyptian/Khaleeji/Kuwaiti).
 
 import { SPECTRAL_CLAUSE, FIREWALL_EXCLUDES, KARAOKE_EXCLUDES, KARAOKE_PHRASE } from './knowledge.js';
 import { composeSlots, mergeExclude } from './styleLint.js';
@@ -9,7 +11,7 @@ export const GENRE_GROUPS = [
   { id: 'all', en: 'All genres', ar: 'كل الأنواع' },
   { id: 'arabic', en: 'Arabic & Khaleeji', ar: 'عربي وخليجي' },
   { id: 'soul-pop', en: 'Soul, Pop & Jazz', ar: 'سول وبوب وجاز' },
-  { id: 'rock-live', en: 'Rock, Metal & Folk', ar: 'روك وميتال وفولك' },
+  { id: 'rock-folk', en: 'Rock, Metal & Folk', ar: 'روك وميتال وفولك' },
   { id: 'electronic-score', en: 'Club, Hip-Hop & Score', ar: 'إلكتروني وهيب هوب وسينمائي' },
 ];
 
@@ -40,23 +42,23 @@ export const GENRE_PRESETS = [
   {
     id: 'khaleeji-sawt', group: 'arabic', route: 'regional', family: 'acoustic', libCat: 'B11',
     name: { en: 'Kuwaiti Sawt & Khaleeji Orchestral', ar: 'صوت كويتي وخليجي أوركسترالي' },
-    sub: { en: 'Mirwas, Teeran, Tasfeeq, Oud & lush Gulf strings', ar: 'مرواس وتيران وتصفيق وعود ووتريات خليجية' },
+    sub: { en: 'Mirwas, Teeran, Tasfeeq, Oud & lush Khaleeji strings', ar: 'مرواس وتيران وتصفيق وعود ووتريات خليجية' },
     identity: 'Authentic Kuwaiti Sawt and Khaleeji orchestral ballad',
-    pulse: 'syncopated Gulf cycle on Mirwas, resonant Teeran and Tasfeeq claps locked with warm bass',
+    pulse: 'syncopated Khaleeji cycle on Mirwas, resonant Teeran and Tasfeeq claps locked with warm bass',
     basePlayers: ['expressive fretless Arabic Oud'],
     arc: 'poetic intimate verse blooming into a regal sweeping chorus with group replies',
-    excludes: ['english accent', 'EDM supersaw', 'trap hi-hats', 'autotune'],
+    excludes: ['foreign accent', 'EDM supersaw', 'trap hi-hats', 'autotune'],
     defaults: { guitarKind: 'none', guitarStyle: 'fingerpicked', guitarWhere: 'bed', stringSection: 'arabic-firqa', stringStyle: 'portamento', stringWhere: 'chorus-lift' },
   },
   {
     id: 'khaleeji-samri', group: 'arabic', route: 'regional', family: 'raw', libCat: 'B11',
     name: { en: 'Khaleeji Samri & Khabiti Groove', ar: 'سامري وخبيتي خليجي أصيل' },
-    sub: { en: 'Hypnotic Gulf frame-drum bounce & warm Oud', ar: 'نبض الدفوف الخليجية المتمايل مع العود' },
-    identity: 'Traditional-meets-modern Arabian Gulf Samri groove',
+    sub: { en: 'Hypnotic Khaleeji frame-drum bounce & warm Oud', ar: 'نبض الدفوف الخليجية المتمايل مع العود' },
+    identity: 'Traditional-meets-modern Khaleeji Samri groove',
     pulse: 'hypnotic swaying Samri pulse with layered Teeran, Mirwas accents and warm bass lock',
     basePlayers: ['close-miked fretless Oud picking ornamental phrases'],
     arc: 'mesmerizing steady verse groove lifting into a celebratory unison-reply chorus',
-    excludes: ['english accent', 'western country twang', 'heavy metal'],
+    excludes: ['foreign accent', 'western country twang', 'heavy metal'],
     defaults: { guitarKind: 'none', guitarStyle: 'fingerpicked', guitarWhere: 'bed', stringSection: 'arabic-firqa', stringStyle: 'unison-hook', stringWhere: 'turnarounds' },
   },
   {
@@ -67,7 +69,7 @@ export const GENRE_PRESETS = [
     pulse: 'unhurried Maqsoum groove on warm darbuka and riq locked with upright bass',
     basePlayers: ['resonant Qanun flourishes'],
     arc: 'intimate opening verse rising through tarab swells into a soaring refrain',
-    excludes: ['english accent', 'robotic autotune', 'EDM drop'],
+    excludes: ['foreign accent', 'robotic autotune', 'EDM drop'],
     defaults: { guitarKind: 'nylon', guitarStyle: 'fingerpicked', guitarWhere: 'intro-outro', stringSection: 'arabic-firqa', stringStyle: 'portamento', stringWhere: 'chorus-lift' },
   },
 
@@ -88,7 +90,7 @@ export const GENRE_PRESETS = [
     name: { en: 'Modern Alt-Pop & Midnight Dark Pop', ar: 'بوب حديث ودارك بوب ليلي' },
     sub: { en: 'Tight sub-bass, atmospheric analog synths, crisp hook', ar: 'صب-باص محكم وسينث دافئ ولازمة لامعة' },
     identity: 'Nocturnal contemporary alt-pop production',
-    pulse: '98 BPM punchy kick locked with mono analog sub-bass and crisp rim-clicks',
+    pulse: 'tight punchy kick locked with mono analog sub-bass and crisp rim-clicks',
     basePlayers: ['warm Juno analog synth pads'],
     arc: 'minimalist tense verse lifting into a wide vocal-driven final chorus',
     excludes: ['muddy low-mids', 'metal screaming', 'lo-fi crackle'],
@@ -110,16 +112,16 @@ export const GENRE_PRESETS = [
     name: { en: '70s Studio Funk & Philly Disco Soul', ar: 'فانك استوديو وديسكو سول السبعينيات' },
     sub: { en: 'Ghost-note groove, elastic bassline, tape punch', ar: 'إيقاع فانك محكم وباص مطاطي ووتريات ديسكو' },
     identity: 'Late-1970s analog Philly disco-funk and classic soul',
-    pulse: '112 BPM four-on-the-floor kick locked with syncopated fingerstyle bass',
+    pulse: 'driving four-on-the-floor kick locked with syncopated fingerstyle bass',
     basePlayers: ['punchy Rhodes stabs'],
     arc: 'infectious tight verse groove lifting into a euphoric chorus',
     excludes: ['trap 808', 'autotune', 'metal distortion', 'muddy room'],
     defaults: { guitarKind: 'clean-strat', guitarStyle: 'funk-chops', guitarWhere: 'bed', stringSection: 'disco-soul', stringStyle: 'disco-stabs', stringWhere: 'chorus-lift' },
   },
 
-  // Rock, Metal, Folk & Latin
+  // Rock, Metal, Folk & Flamenco
   {
-    id: 'indie-folk', group: 'rock-live', route: 'general', family: 'acoustic', libCat: 'A12',
+    id: 'indie-folk', group: 'rock-folk', route: 'general', family: 'acoustic', libCat: 'A12',
     name: { en: 'Indie Folk & Acoustic Chamber', ar: 'إندي فولك وأكوستيك حجرة' },
     sub: { en: 'Woody close mics, natural breath, organic dynamics', ar: 'ميكروفونات قريبة دافئة وديناميكا طبيعية' },
     identity: 'Intimate indie folk and acoustic chamber ballad',
@@ -130,32 +132,32 @@ export const GENRE_PRESETS = [
     defaults: { guitarKind: 'steel', guitarStyle: 'fingerpicked', guitarWhere: 'bed', stringSection: 'quartet', stringStyle: 'pizzicato', stringWhere: 'intro-outro' },
   },
   {
-    id: 'rock-anthem', group: 'rock-live', route: 'general', family: 'raw', libCat: 'A04',
+    id: 'rock-anthem', group: 'rock-folk', route: 'general', family: 'raw', libCat: 'A04',
     name: { en: 'Atmospheric Rock & Alternative Anthem', ar: 'روك جوي وألترناتيف استوديوي' },
-    sub: { en: 'Live room drums, dynamic quiet-loud contrast', ar: 'طبول حية وتباين درامي بين الهدوء والذروة' },
+    sub: { en: 'Studio room drums, dynamic quiet-loud contrast', ar: 'طبول استوديو طبيعية وتباين درامي بين الهدوء والذروة' },
     identity: '1990s-inspired atmospheric alternative rock anthem',
-    pulse: 'live-room punchy drums locked tightly with warm picked P-bass',
+    pulse: 'punchy studio-room drums locked tightly with warm picked P-bass',
     basePlayers: ['subtle Hammond organ pad'],
     arc: 'restrained moody verses exploding into a soaring wide final chorus',
     excludes: ['autotune', 'trap hi-hats', 'EDM synth drop'],
     defaults: { guitarKind: 'crunch', guitarStyle: 'blues-bends', guitarWhere: 'turnarounds', stringSection: 'chamber', stringStyle: 'legato-swells', stringWhere: 'chorus-lift' },
   },
   {
-    id: 'symphonic-metal', group: 'rock-live', route: 'general', family: 'heavy', libCat: 'A05',
+    id: 'symphonic-metal', group: 'rock-folk', route: 'general', family: 'heavy', libCat: 'A05',
     name: { en: 'Progressive & Symphonic Metal', ar: 'ميتال سيمفوني وبروغريسيف' },
     sub: { en: 'Tight double-kick precision + epic orchestral contrast', ar: 'دقة إيقاعية ثقيلة مع أوركسترا ملحمية' },
     identity: 'Modern progressive symphonic metal',
-    pulse: '132 BPM precision double-kick drums locked with articulate distorted bass',
+    pulse: 'rapid precision double-kick drums locked with articulate distorted bass',
     basePlayers: ['dramatic choir accents'],
     arc: 'tense syncopated verse riffs building into a towering final chorus',
     excludes: ['ukulele', 'lo-fi hiss', 'mumble rap', 'tropical synth'],
     defaults: { guitarKind: 'high-gain', guitarStyle: 'riff-hooks', guitarWhere: 'bed', stringSection: 'symphonic', stringStyle: 'staccato', stringWhere: 'chorus-lift' },
   },
   {
-    id: 'latin-flamenco', group: 'rock-live', route: 'general', family: 'acoustic', libCat: 'A14',
-    name: { en: 'Flamenco Nuevo & Acoustic Bolero', ar: 'فلامنكو حديث وبوليرو لاتيني' },
+    id: 'flamenco-bolero', group: 'rock-folk', route: 'general', family: 'acoustic', libCat: 'A14',
+    name: { en: 'Flamenco Nuevo & Acoustic Bolero', ar: 'فلامنكو حديث وبوليرو أكوستيك' },
     sub: { en: 'Cajón, palmas, woody acoustic fire & romance', ar: 'كاخون وتصفيق بالماس وعزف أكوستيك ناري' },
-    identity: 'Passionate contemporary flamenco nuevo and bolero',
+    identity: 'Passionate contemporary flamenco nuevo and acoustic bolero',
     pulse: 'expressive woody cajon, crisp palmas claps and fretless bass pocket',
     basePlayers: ['intimate acoustic piano'],
     arc: 'smoldering restrained verse rising into a fiery chorus climax',
@@ -178,9 +180,9 @@ export const GENRE_PRESETS = [
   {
     id: 'deep-afro-house', group: 'electronic-score', route: 'general', family: 'electronic', libCat: 'A07',
     name: { en: 'Deep House, Afro House & Melodic Club', ar: 'ديب هاوس وأفرو هاوس وميلوديك كلوب' },
-    sub: { en: '122 BPM hypnotic pulse, organic percussion & warm sub', ar: 'نبض 122 BPM عميق مع إيقاعات عضوية' },
+    sub: { en: 'Hypnotic four-on-the-floor pulse, organic percussion & warm sub', ar: 'نبض رباعي عميق مع إيقاعات عضوية وصب دافئ' },
     identity: 'Hypnotic sunset afro-deep house',
-    pulse: '122 BPM four-on-the-floor kick locked with rolling sub-bass and shaker groove',
+    pulse: 'driving four-on-the-floor kick locked with rolling sub-bass and shaker groove',
     basePlayers: ['warm analog synth swells'],
     arc: 'gradual build and stripped breakdown into a clean euphoric drop',
     excludes: ['country strumming', 'rock drum fills', 'harsh clipping'],
@@ -205,7 +207,7 @@ export const GUITAR_KINDS = [
   { id: 'nylon', name: { en: 'Nylon Classical', ar: 'كلاسيك نايلون' }, tag: 'Nylon Guitar', phrase: 'close-miked nylon-string guitar' },
   { id: 'steel', name: { en: 'Steel Acoustic', ar: 'أكوستيك ستيل' }, tag: 'Acoustic Guitar', phrase: 'warm steel-string acoustic guitar' },
   { id: 'twelve-string', name: { en: '12-String Acoustic', ar: 'أكوستيك ١٢ وتراً' }, tag: '12-String Guitar', phrase: 'shimmering twelve-string acoustic guitar' },
-  { id: 'flamenco', name: { en: 'Spanish Flamenco', ar: 'فلامنكو إسباني' }, tag: 'Flamenco Guitar', phrase: 'percussive Spanish flamenco cypress guitar' },
+  { id: 'flamenco', name: { en: 'Flamenco Cypress', ar: 'فلامنكو سيبرس' }, tag: 'Flamenco Guitar', phrase: 'percussive flamenco cypress guitar' },
   { id: 'clean-strat', name: { en: 'Clean Strat (Single-Coil)', ar: 'إلكتريك Strat نقي' }, tag: 'Clean Electric Guitar', phrase: 'glassy clean single-coil electric guitar' },
   { id: 'chorus-clean', name: { en: '80s Chorus Clean', ar: 'إلكتريك Chorus مخملي' }, tag: 'Chorus Guitar', phrase: 'lush chorus-soaked clean electric guitar' },
   { id: 'tele', name: { en: 'Twangy Telecaster', ar: 'إلكتريك Telecaster' }, tag: 'Telecaster Guitar', phrase: 'crisp twangy Telecaster electric guitar' },
@@ -239,7 +241,7 @@ export const STRING_SECTIONS = [
   { id: 'arabic-firqa', name: { en: 'Arabic / Khaleeji Unison Violins', ar: 'فرقة كمنجات عربية/خليجية' }, tag: 'Unison Violins', phrase: 'sweeping unison violin ensemble', regionalPhrase: 'sweeping Arabic firqa unison violins' },
   { id: 'disco-soul', name: { en: '70s Philly-Soul Strings', ar: 'وتريات سول وديسكو 70s' }, tag: 'Disco Strings', phrase: 'bright 1970s Philly-soul string section', regionalPhrase: 'bright 1970s Philly-soul string section' },
   { id: 'symphonic', name: { en: 'Full Symphonic Strings', ar: 'أوركسترا وترية سينمائية' }, tag: 'Orchestral Strings', phrase: 'soaring symphonic string orchestra', regionalPhrase: 'soaring symphonic string orchestra' },
-  { id: 'tape-hybrid', name: { en: 'Tape-Mellotron & Live Cellos', ar: 'ميلوترون شريطي وتشيللو حي' }, tag: 'Tape Strings', phrase: 'velvety tape-strings blended with warm bowed cellos', regionalPhrase: 'velvety tape-strings blended with warm bowed cellos' },
+  { id: 'tape-hybrid', name: { en: 'Tape-Mellotron & Bowed Cellos', ar: 'ميلوترون شريطي وتشيللو مقوس' }, tag: 'Tape Strings', phrase: 'velvety tape-strings blended with warm bowed cellos', regionalPhrase: 'velvety tape-strings blended with warm bowed cellos' },
 ];
 
 // Strings Playing / Bowing Styles ---------------------------------------------
@@ -321,19 +323,16 @@ export function checkPaletteCollision(palette = {}, karaoke = false) {
 export function defaultVocalPhrase(song = {}) {
   if (song.karaoke) return KARAOKE_PHRASE;
   if (song.instrumental) return 'purely instrumental lead focus with expressive dynamic phrasing';
+  // Strictly limited to the allowed languages: Arabic, Egyptian, Khaleeji, Kuwaiti.
   const dialectMap = {
     'ar-eg': 'conversational Egyptian Arabic phrasing',
-    'ar-gulf': 'expressive Kuwaiti Khaleeji vocal cadence',
-    'ar-lev': 'warm expressive Levantine Arabic phrasing',
-    'en': 'clear natural English diction',
-    'other': 'expressive natural phrasing',
+    'ar-kw': 'expressive Kuwaiti Arabic vocal cadence',
+    'ar-kh': 'expressive Khaleeji Arabic vocal cadence',
+    'ar': 'expressive Arabic vocal phrasing',
   };
-  const dialect = dialectMap[song.language] || dialectMap['ar-eg'];
-  if (song.voiceAttached) {
-    return `close-miked intimate delivery, ${dialect}`;
-  }
+  const dialect = dialectMap[song.language] || dialectMap['ar'];
   if (song.duet) {
-    return `close-miked male baritone and airy female alto duet, ${dialect}`;
+    return `close-miked contrasting two-singer duet, ${dialect}`;
   }
   return `close-miked intimate delivery, ${dialect}`;
 }
@@ -346,8 +345,8 @@ export function applyPaletteToSong(song, palette = song.palette || DEFAULT_PALET
   const curSlots = song.slots || {};
 
   const rawIdentity = preset ? preset.identity : (curSlots.identity || 'Contemporary studio ballad');
-  const voiceLead = !song.instrumental && !song.karaoke && !song.voiceAttached && !/\b(male|female|duet|choir|baritone|tenor|alto|soprano)\b/i.test(rawIdentity.slice(0, 110))
-    ? (song.duet ? ', expressive male-female duet' : ', warm male baritone')
+  const voiceLead = !song.instrumental && !song.karaoke && !/\b(duet|choir|vocal|vocalist|singer)\b/i.test(rawIdentity.slice(0, 110))
+    ? (song.duet ? ', expressive two-voice duet' : ', close-miked lead vocal')
     : '';
   const identity = `${rawIdentity}${voiceLead}`;
   const pulse = preset ? preset.pulse : (curSlots.pulse || 'unhurried behind-the-beat bass and dry rimshot-kick pocket');
@@ -385,8 +384,8 @@ export function injectInstrumentClause(currentStyle = '', clause = '', kind = 'g
 
   const sentences = trimmed.replace(/\.$/, '').split(/;\s*/).map((s) => s.trim()).filter(Boolean);
   const re = kind === 'guitar'
-    ? /\b(?:close-miked |warm |shimmering |percussive |glassy |lush |crisp |tight )?(?:nylon-string|steel-string|twelve-string|spanish flamenco cypress|clean single-coil|chorus-soaked clean|twangy telecaster|hollowbody jazz archtop|tube-overdriven|dual-amp high-gain|volume-swell|fingerpicked nylon)[^,;.]*\bguitar[s]?[^;.]*/i
-    : /\b(?:expressive bowed solo violin|expressive tarab solo violin|close-miked chamber solo violin|warm resonant solo cello|close-miked woody string quartet|lush warm chamber string section|sweeping (?:arabic firqa )?unison violin(?:s| ensemble| choir)|bright 1970s philly-soul (?:octave )?string section|wide soaring symphonic string orchestra|velvety (?:analog )?tape-strings)[^;.]*/i;
+    ? /\b(?:close-miked |warm |shimmering |percussive |glassy |lush |crisp |tight )?(?:nylon-string|steel-string|twelve-string|flamenco cypress|clean single-coil|chorus-soaked clean|twangy telecaster|hollowbody jazz archtop|tube-overdriven|dual-amp high-gain|volume-swell|fingerpicked nylon)[^,;.]*\bguitar[s]?[^;.]*/i
+    : /\b(?:expressive bowed solo violin|expressive tarab solo violin|close-miked chamber solo violin|warm resonant solo cello|close-miked woody string quartet|lush warm chamber string section|sweeping (?:arabic firqa )?unison violin(?:s| ensemble| choir)|bright 1970s philly-soul (?:octave )?string section|soaring symphonic string orchestra|wide soaring symphonic string orchestra|velvety (?:analog )?tape-strings)[^;.]*/i;
 
   for (let i = 0; i < sentences.length; i++) {
     if (re.test(sentences[i])) {
@@ -437,7 +436,7 @@ export function paletteSectionTags(palette = {}) {
 export const LIBRARY_SONIC_FILTERS = [
   { id: '', en: 'All 800', ar: 'كل الـ٨٠٠', match: () => true },
   { id: 'ar-khaleeji', en: 'Arabic & Khaleeji', ar: 'عربي وخليجي', match: (p) => ['A03', 'B09', 'B10', 'B11'].includes(p.cat) },
-  { id: 'g-acoustic', en: 'Nylon & Acoustic Guitar', ar: 'جيتار نايلون وأكوستيك', match: (p) => /\b(nylon|acoustic guitar|fingerpicked|flamenco|rasgueado|classical guitar|spanish guitar)\b/i.test(p.text) },
+  { id: 'g-acoustic', en: 'Nylon & Acoustic Guitar', ar: 'جيتار نايلون وأكوستيك', match: (p) => /\b(nylon|acoustic guitar|fingerpicked|flamenco|rasgueado|classical guitar)\b/i.test(p.text) },
   { id: 'g-electric', en: 'Clean, Jazz & Funk Guitar', ar: 'جيتار إلكتريك وجاز وفانك', match: (p) => /\b(telecaster|strat|chorus[- ]pedal|hollowbody|archtop|clean[a-z -]*guitar|funk[a-z -]*guitar|muted[a-z -]*guitar|tremolo[a-z -]*guitar)\b/i.test(p.text) },
   { id: 'g-heavy', en: 'Overdrive & Heavy Riffs', ar: 'جيتار روك وميتال وريفات', match: (p) => /\b(overdriv|distort|dual-amp|high-gain|riff|fuzz|power chord|crunch)\b/i.test(p.text) && /\bguitar/i.test(p.text) },
   { id: 's-solo', en: 'Solo Violin & Cello', ar: 'كمان وتشيللو منفرد', match: (p) => /\b(solo violin|solo cello|portamento|bowed cello|cello swell|fiddle)\b/i.test(p.text) },
