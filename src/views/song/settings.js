@@ -2,7 +2,10 @@ import { patchSong } from '../../store.js';
 import { t, L, num, locale } from '../../i18n.js';
 import { esc, icon, toast } from '../../ui.js';
 import { MODELS, COSTS, VARIETY_TIERS } from '../../engine/knowledge.js';
-import { GOALS, FAMILIES, advise, nextLowLoad, lintSettings } from '../../engine/advisor.js';
+import {
+  GOALS, FAMILIES, SETTINGS_MATRIX, scenarioToSettingsPatch, advise, nextLowLoad, lintSettings,
+} from '../../engine/advisor.js';
+import { mergeExclude, splitExclude } from '../../engine/styleLint.js';
 import { renderFindings } from '../shared.js';
 
 const mid = (r) => (r ? Math.round((r[0] + r[1]) / 2) : null);
@@ -13,6 +16,34 @@ export function render(root, song) {
 
   root.innerHTML = `
   <div class="settings-layout">
+    <section class="card matrix-card" id="matrix-card" aria-labelledby="mat-h">
+      <div class="card-head">
+        <div>
+          <h2 id="mat-h">${icon('bolt')}${t('Calibrated Suno v6 Settings Matrix (S1–S10)', 'مصفوفة إعدادات Suno v6 المعايرة (S1–S10)')}</h2>
+          <p class="card-sub">${t('Click any scenario to dial its exact calibrated model, Variety Off (0) lock, and slider bands.', 'اضغط أي سيناريو لضبط النموذج وبوابة Variety = Off (0) ونطاقات المؤشرات المعايرة فوراً.')}</p>
+        </div>
+        <span class="badge badge-amber">${t('Variety locked: Off (0)', 'Variety مقفول: Off (0)')}</span>
+      </div>
+      <div class="matrix-grid" id="matrix-grid">
+        ${SETTINGS_MATRIX.map((sc) => {
+          const on = s().scenario === sc.id;
+          return `
+          <button type="button" class="pal-tile matrix-tile ${on ? 'on' : ''}" data-scenario="${sc.id}" id="sc-tile-${sc.id}">
+            <span class="pal-tile-top">
+              <strong dir="auto"><span class="mono amber-txt">${esc(sc.code)}</span> · ${esc(L(sc.label))}</strong>
+              <span class="badge">${esc(sc.model)}</span>
+            </span>
+            <span class="matrix-specs mono">
+              <span>Style ${rangeTxt(sc.styleBand)}</span>
+              <span>Weird ${rangeTxt(sc.weirdBand)}</span>
+              ${sc.audioBand ? `<span>Audio ${rangeTxt(sc.audioBand)}</span>` : ''}
+            </span>
+            <small dir="auto">${esc(L(sc.rule))}</small>
+          </button>`;
+        }).join('')}
+      </div>
+    </section>
+
     <section class="card advisor-card" aria-labelledby="adv-h">
       <div class="card-head"><div><h2 id="adv-h">${icon('compass')}${t('What are you making?', 'ماذا تصنع؟')}</h2><p class="card-sub">${t('The advisor maps your goal to the guide’s model, gate and slider rules.', 'يحوّل المستشار هدفك إلى قواعد النموذج والبوابات والمؤشرات من الدليل.')}</p></div></div>
       <div class="goal-grid" role="radiogroup" aria-label="${t('Production goal', 'هدف الإنتاج')}">
@@ -47,8 +78,8 @@ export function render(root, song) {
         <div class="field"><span class="label">Max Mode</span>
           <label class="switch switch-field"><input type="checkbox" id="man-max" ${s().maxMode ? 'checked' : ''} /><span class="track"></span>${t('On', 'مفعّل')}</label>
           <p class="faint small" id="man-max-cost"></p></div>
-        <div class="field"><label for="man-dur">${t('Custom Duration', 'المدة المخصصة')}</label>
-          <input class="input mono" id="man-dur" value="${esc(s().duration || '')}" placeholder="4:15" inputmode="numeric" autocomplete="off" />
+        <div class="field"><label for="man-dur">${t('Custom Duration (+15s buffer)', 'المدة المخصصة (+١٥ ثانية)')}</label>
+          <input class="input mono" id="man-dur" value="${esc(s().duration || '')}" placeholder="3:45" inputmode="numeric" autocomplete="off" />
           <p class="faint small">${t('m:ss · leave empty for Auto', 'د:ث · اتركه فارغاً للوضع التلقائي')}</p></div>
       </div>
       <div class="slider-stack">
@@ -97,7 +128,12 @@ export function render(root, song) {
   };
 
   const drawBands = () => {
-    const bands = { styleInf: rec?.style, weirdness: rec?.weird, audioInf: rec?.audio };
+    const sc = SETTINGS_MATRIX.find((x) => x.id === s().scenario);
+    const bands = {
+      styleInf: sc?.styleBand || rec?.style,
+      weirdness: sc?.weirdBand || rec?.weird,
+      audioInf: sc?.audioBand || rec?.audio,
+    };
     Object.entries(bands).forEach(([k, r]) => {
       const el = q(`#band-${k}`);
       if (!r) { el.style.display = 'none'; return; }
@@ -105,6 +141,17 @@ export function render(root, song) {
       el.style.insetInlineStart = `${r[0]}%`;
       el.style.width = `${r[1] - r[0]}%`;
     });
+  };
+
+  const syncManualDom = () => {
+    const st = s();
+    q('#man-model').value = st.model;
+    q('#man-max').checked = Boolean(st.maxMode);
+    q('#man-dur').value = st.duration || '';
+    q('#man-audio-on').checked = st.audioInf != null;
+    root.querySelectorAll('#man-variety button').forEach((b) => b.classList.toggle('on', Number(b.dataset.var) === Number(st.variety)));
+    root.querySelectorAll('input[name="adv-goal"]').forEach((r) => { r.checked = r.value === st.goal; });
+    root.querySelectorAll('#matrix-grid [data-scenario]').forEach((b) => b.classList.toggle('on', b.dataset.scenario === st.scenario));
   };
 
   const drawManual = () => {
@@ -126,8 +173,44 @@ export function render(root, song) {
     const warns = lintSettings(song, rec);
     q('#man-warn').innerHTML = warns.length
       ? renderFindings(warns, { showPass: false })
-      : `<div class="finding lv-pass"><span class="lv">${icon('check')}</span><span>${t('Settings are consistent with the algorithm.', 'الإعدادات متسقة مع الخوارزمية.')}</span><span></span></div>`;
+      : `<div class="finding lv-pass"><span class="lv">${icon('check')}</span><span>${t('Settings are consistent with the calibrated v6 matrix.', 'الإعدادات متسقة مع مصفوفة v6 المعايرة.')}</span><span></span></div>`;
   };
+
+  // S1–S10 Matrix click handler
+  q('#matrix-grid').addEventListener('click', (e) => {
+    const tile = e.target.closest('[data-scenario]');
+    if (!tile) return;
+    const prevSnap = {
+      settings: { ...s() },
+      exclude: song.exclude,
+      instrumental: song.instrumental,
+      karaoke: song.karaoke,
+    };
+    const sc = SETTINGS_MATRIX.find((x) => x.id === tile.dataset.scenario);
+    if (!sc) return;
+    const patch = scenarioToSettingsPatch(sc.id, Number(s().minutes || 3.5));
+    const nextExclude = patch.excludeLock
+      ? mergeExclude(song.exclude, splitExclude(patch.excludeLock))
+      : song.exclude;
+    patchSong(song.id, {
+      settings: { ...s(), ...patch },
+      exclude: nextExclude,
+      ...(sc.id === 'S9_MINUS_ONE' ? { instrumental: true, karaoke: true } : {}),
+    });
+    syncManualDom();
+    drawRec();
+    drawManual();
+    q('.manual-card').classList.remove('flash'); void q('.manual-card').offsetWidth; q('.manual-card').classList.add('flash');
+    toast(t(`Dialed ${sc.code} · ${L(sc.label)}`, `تم ضبط ${sc.code} · ${L(sc.label)}`), 'ok', {
+      label: t('Undo', 'تراجع'),
+      onClick: () => {
+        patchSong(song.id, prevSnap);
+        syncManualDom();
+        drawRec();
+        drawManual();
+      },
+    });
+  });
 
   // Advisor inputs
   root.querySelectorAll('input[name="adv-goal"]').forEach((r) => r.addEventListener('change', (e) => { save((x) => { x.goal = e.target.value; }); drawRec(); drawManual(); }));
@@ -150,11 +233,7 @@ export function render(root, song) {
       x.duration = rec.duration || '';
     });
     if (rec.instrumental && !song.instrumental) patchSong(song.id, { instrumental: true });
-    q('#man-model').value = model;
-    q('#man-max').checked = rec.maxMode;
-    q('#man-dur').value = s().duration;
-    q('#man-audio-on').checked = s().audioInf != null;
-    root.querySelectorAll('#man-variety button').forEach((b) => b.classList.toggle('on', Number(b.dataset.var) === variety));
+    syncManualDom();
     drawManual();
     q('.manual-card').classList.remove('flash'); void q('.manual-card').offsetWidth; q('.manual-card').classList.add('flash');
     toast(t('Recommended settings applied', 'تم تطبيق الإعدادات المقترحة'));

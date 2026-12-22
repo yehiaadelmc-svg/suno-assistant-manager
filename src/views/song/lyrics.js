@@ -1,14 +1,18 @@
 import { patchSong } from '../../store.js';
-import { t, num } from '../../i18n.js';
+import { t, L, num } from '../../i18n.js';
 import { esc, icon, copyText, toast, openModal, debounce } from '../../ui.js';
 import { TAG_TEMPLATES, LIMITS } from '../../engine/knowledge.js';
-import { analyzeLyrics, stripLineEndCommas, ensureEnd, stripFullTashkeel } from '../../engine/lyricsLint.js';
+import {
+  analyzeLyrics, stripLineEndCommas, ensureEnd, stripFullTashkeel, collapseArabicStretch,
+} from '../../engine/lyricsLint.js';
 import { paletteSectionTags } from '../../engine/palettes.js';
+import { SONG_STRUCTURES, buildStructureSkeleton } from '../../engine/taxonomy.js';
 import { renderFindings, scoreRing, MODES, LANGS, label, lyricsLintCtx, ensureAiConfigured } from '../shared.js';
 import { aiReady, writeLyrics } from '../../ai.js';
 
 export function render(root, song, ctx) {
   const rigTags = paletteSectionTags(song.palette);
+  const curStruct = song.blueprint?.structure || 'v_pc_c_b';
   const shortTagLabel = (tag) => {
     const parts = tag.replace(/[[\]]/g, '').split('|').map((s) => s.trim());
     return parts.length >= 2 ? `${parts[0]} · ${parts[1].split(',')[0]}` : parts[0];
@@ -19,18 +23,25 @@ export function render(root, song, ctx) {
     <div class="stack">
       <section class="card" aria-labelledby="ly-h">
         <div class="card-head">
-          <div><h2 id="ly-h">${icon('lyrics')}${t('Lyrics Box', 'صندوق الكلمات')}</h2><p class="card-sub">${t(`Up to ${num(LIMITS.lyricsMax)} characters · one compound English tag per section`, `حتى ${num(LIMITS.lyricsMax)} حرف · وسم إنجليزي مركب لكل قسم`)}</p></div>
+          <div><h2 id="ly-h">${icon('lyrics')}${t('Lyrics Box', 'صندوق الكلمات')}</h2><p class="card-sub">${t(`Up to ${num(LIMITS.lyricsMax)} characters · one compound English tag per section · zero root-vowel stretching`, `حتى ${num(LIMITS.lyricsMax)} حرف · وسم إنجليزي مركب لكل قسم · بلا مطّ لحروف المد`)}</p></div>
           <div class="row">
             <div class="seg" id="ly-mode">${MODES.map((m) => `<button type="button" data-mode="${m.id}" class="${song.mode === m.id ? 'on' : ''}" id="ly-mode-${m.id}">${t(m.en, m.ar)}</button>`).join('')}</div>
           </div>
         </div>
         <div class="lyrics-toolbar">
+          <div class="ly-struct-row">
+            <select class="select" id="ly-struct-select" aria-label="${t('Calibrated song structure', 'هيكل الأغنية المعاير')}">
+              ${SONG_STRUCTURES.map((st) => `<option value="${st.id}" ${curStruct === st.id ? 'selected' : ''}>${esc(L(st.label))}</option>`).join('')}
+            </select>
+            <button class="btn btn-sm btn-ghost" id="ly-struct-insert" type="button">${icon('layers')}${t('Insert structure tags', 'إدراج هيكل الوسوم')}</button>
+          </div>
           <div class="tag-strip" id="ly-tags" aria-label="${t('Insert a section tag', 'أدرج وسم قسم')}">
             ${rigTags.map((tag, i) => `<button class="chip mono on" type="button" id="ly-ptag-${i}" data-rawtag="${esc(tag)}" title="${esc(tag)}">${icon('bolt')}${esc(shortTagLabel(tag))}</button>`).join('')}
             ${TAG_TEMPLATES.map((tag, i) => `<button class="chip mono" type="button" id="ly-tag-${i}" data-tag="${i}" title="${esc(tag)}">${esc(tag.split('|')[0].replace(/[[\]]/g, '').trim())}</button>`).join('')}
           </div>
           <div class="row">
             <button class="btn btn-xs" data-lfix="commas" id="ly-fix-commas" type="button">${icon('wand')}${t('Strip line-end commas', 'احذف فواصل نهاية السطر')}</button>
+            <button class="btn btn-xs" data-lfix="stretch" id="ly-fix-stretch" type="button">${icon('wand')}${t('Fix stretched vowels', 'إصلاح مطّ الحروف')}</button>
             <button class="btn btn-xs" data-lfix="end" id="ly-fix-end" type="button">${icon('wand')}${t('Add [End]', 'أضف [End]')}</button>
             <button class="btn btn-xs" data-lfix="tashkeel" id="ly-fix-tashkeel" type="button">${icon('wand')}${t('Keep only sukun + shadda', 'أبقِ السكون والشدة فقط')}</button>
             <span class="spacer"></span>
@@ -38,13 +49,13 @@ export function render(root, song, ctx) {
             <button class="btn btn-sm" id="ly-copy" type="button">${icon('copy')}${t('Copy', 'نسخ')}</button>
           </div>
         </div>
-        <textarea class="textarea lyrics" id="ly-text" dir="auto" spellcheck="false" placeholder="[Verse 1 | Sparse Felt Piano | Intimate Male Vocal]&#10;…">${esc(song.lyrics)}</textarea>
+        <textarea class="textarea lyrics" id="ly-text" dir="auto" spellcheck="false" placeholder="[Verse 1 | Sparse Felt Piano, Nylon Guitar | Intimate Close Vocal]&#10;…">${esc(song.lyrics)}</textarea>
         <div class="lyrics-stats" id="ly-stats"></div>
       </section>
     </div>
     <aside class="analysis-col">
       <section class="card analysis-card" aria-labelledby="la-h">
-        <div class="analysis-top"><div id="ly-score"></div><div><h2 id="la-h">${t('Lyric analysis', 'تحليل الكلمات')}</h2><p class="card-sub">${t('Tags, prosody budget & diction', 'الوسوم وميزانية الوزن والنطق')}</p></div></div>
+        <div class="analysis-top"><div id="ly-score"></div><div><h2 id="la-h">${t('Lyric analysis', 'تحليل الكلمات')}</h2><p class="card-sub">${t('Tags, prosody budget & Arabic phonetics', 'الوسوم وميزانية الوزن والفونولوجيا العربية')}</p></div></div>
         <div class="structure">
           <div class="row-between"><span class="eyebrow">${t('Structure map', 'خريطة الهيكل')}</span><span class="faint small mono">75%</span></div>
           <div class="structure-bar" id="ly-structure"></div>
@@ -78,7 +89,19 @@ export function render(root, song, ctx) {
   const save = debounce(() => patchSong(song.id, { lyrics: ta.value }), 150);
   ta.addEventListener('input', () => { analyze(); save(); });
 
-  const setText = (v) => { ta.value = v; patchSong(song.id, { lyrics: v }); analyze(); };
+  const setText = (v, extra = {}) => { ta.value = v; patchSong(song.id, { lyrics: v, ...extra }); analyze(); };
+
+  root.querySelector('#ly-struct-insert').addEventListener('click', () => {
+    const structId = root.querySelector('#ly-struct-select').value;
+    const prev = ta.value;
+    const skel = buildStructureSkeleton(structId, song.palette, { instrumental: song.instrumental || song.karaoke });
+    const next = prev.trim() ? `${prev.trim()}\n\n${skel}` : skel;
+    setText(next, { blueprint: { ...(song.blueprint || {}), structure: structId } });
+    toast(t('Calibrated structure skeleton inserted', 'تم إدراج هيكل الوسوم المعاير'), 'ok', {
+      label: t('Undo', 'تراجع'),
+      onClick: () => setText(prev),
+    });
+  });
 
   root.querySelector('#ly-mode').addEventListener('click', (e) => {
     const b = e.target.closest('[data-mode]');
@@ -110,6 +133,7 @@ export function render(root, song, ctx) {
     if (!f) return;
     const prev = ta.value;
     if (f.dataset.lfix === 'commas') setText(stripLineEndCommas(ta.value));
+    if (f.dataset.lfix === 'stretch') setText(collapseArabicStretch(ta.value));
     if (f.dataset.lfix === 'end') setText(ensureEnd(ta.value));
     if (f.dataset.lfix === 'tashkeel') setText(stripFullTashkeel(ta.value));
     toast(t('Fix applied', 'تم تطبيق الإصلاح'), 'ok', {
@@ -155,7 +179,7 @@ function openAiLyricist(song, existing, onApply) {
         out.innerHTML = `<div class="row ai-wait"><span class="spinner"></span><span class="muted">${t('Writing…', 'جارٍ الكتابة…')}</span></div>`;
         try {
           output = await writeLyrics(mode === 'polish' ? { existing, signal: reqCtrl.signal } : { brief: d.querySelector('#ai-ly-brief').value, dialect: d.querySelector('#ai-ly-dialect').value, structure: d.querySelector('#ai-ly-structure').value, signal: reqCtrl.signal });
-          output = output.trim().replace(/^```\w*\s*|```$/g, '');
+          output = collapseArabicStretch(output.trim().replace(/^```\w*\s*|```$/g, ''));
           const res = analyzeLyrics(output, lyricsLintCtx(song));
           out.innerHTML = `<div class="copy-block"><div class="copy-head"><span class="eyebrow">${num(res.metrics.words)} ${t('words', 'كلمة')} · ${t('score', 'النتيجة')} ${num(res.score)}</span></div><pre class="rtl-text" dir="auto">${esc(output)}</pre></div>`;
           d.querySelector('#modal-action-2')?.removeAttribute('disabled');

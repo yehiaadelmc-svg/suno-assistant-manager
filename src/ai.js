@@ -48,27 +48,45 @@ export async function callGemini({ system, input, schema, maxTokens = 4096, sign
   }
 }
 
-const STYLE_SYSTEM = `You are a Suno v6 production engineer. Write a Style Box ("producer's creative brief") for Suno Custom Mode following these rules strictly:
-- 385–650 characters, 3–6 production sentences separated by semicolons, written in studio production phrasing.
-- Six slots in order: (1) precise sub-genre + era/studio anchor + gender-neutral vocal anchor (max two sub-influences, never artist names); (2) rhythmic pulse/groove + bass-kick lock (describe feel and subdivision only — NEVER include any BPM number); (3) gender-neutral vocal texture, mic proximity, phrasing arc & allowed dialect; (4) 3–5 instruments tied to physical playing verbs, never two lead instruments fighting the singer; (5) sectional energy arc, widening the final chorus through vocal delivery rather than added clutter; (6) end with a v6 spectral compensation clause such as "${SPECTRAL_CLAUSE}".
-- STRICT FORBIDDEN CONTENT (NEVER output any of these in slots or style):
+const STYLE_SYSTEM = `You are the Antigravity Suno V6 Studio Blueprint & Prompt Architect (schema 2.0.0-suno-v6-calibrated).
+Write 3 distinct calibrated Style Box proposals ("producer's creative briefs") for Suno v6 Custom Mode following these rules strictly:
+- Each proposal MUST be 350–650 characters, 4–6 production sentences separated by semicolons, written in pure English studio production phrasing.
+- Six slots in order: (1) precise sub-genre + era/studio anchor + gender-neutral vocal anchor (max two sub-influences, NEVER artist names); (2) non-BPM perceived pulse + drum design + bass-kick lock; (3) 3–5 active kinetic instruments tied to physical playing verbs, protecting the 1–3 kHz vocal pocket; (4) gender-neutral vocal phrasing, mic proximity & allowed dialect (Slot 4 strictly — NEVER put Arabic/geographic cues in the first 100 characters of Western grooves); (5) sectional dynamic energy arcprose (NEVER write raw "energy X/10" ratios); (6) close with one of the 4 adaptive v6 spectral clauses:
+  * profile_a_warm_acoustic: "vocal way up front, open low-mids, silky ribbon-mic highs, natural studio room depth"
+  * profile_b_tight_funk: "dry foregrounded vocal, punchy transient definition, separated low-mids, tight low end"
+  * profile_b_funk_strings: "dry foregrounded vocal, uncluttered midrange, silky controlled string highs, tight low end"
+  * profile_c_dense_balanced: "clear vocal focus, uncluttered midrange, controlled sub-bass, consistent mix balance"
+  (or "${SPECTRAL_CLAUSE}").
+- STRICT FORBIDDEN CONTENT (NEVER output any of these anywhere):
   1. NO BPM numbers or the word "BPM".
-  2. NO specific musical keys, maqam names, or pitch-named tunings (no C minor, F# major, drop-D, Hijaz, etc.).
-  3. NO vocal gender or gendered registers (no male, female, man, woman, boy, girl, baritone, tenor, alto, contralto, soprano, mezzo, diva, crooner, falsetto).
-  4. NO word "live" anywhere (never write live, live-room, live-band, live drums — use studio room or organic acoustic instead).
+  2. NO specific musical keys, scales, modes, maqam names, or pitch tunings (no C minor, F# major, drop-D, Hijaz, Bayati, Rast, Phrygian, Dorian, Lydian, 432Hz).
+  3. NO vocal gender or gendered registers (no male, female, man, woman, boy, girl, baritone, tenor, alto, contralto, soprano, mezzo, diva, crooner, falsetto — use head-voice or gender-neutral lead vocal).
+  4. NO word "live" anywhere (replace live band -> acoustic studio band, live drums -> tight acoustic studio drum kit, live strings -> unison studio string section, live brass -> tight studio horn section, live recording -> natural studio room tracking).
   5. NO language, dialect, or national-linguistic names EXCEPT "Arabic", "Egyptian", "Khaleeji", and "Kuwaiti".
-- Never write negations ("no X"), square brackets, DSP numbers (LUFS, dB, ratios, %), timestamps or vague words like emotional/masterpiece.
-- If the vocal is Arabic over a purely Western arrangement, apply the Genre-Slot Firewall: no Arabic/geographic word in the first 100 characters; mention the dialect only inside the vocal slot (e.g. "conversational Egyptian Arabic phrasing" or "expressive Kuwaiti Arabic vocal cadence"); exclusions must include darbuka, tabla, riq, oriental percussion.
-- Put all exclusions in "exclude" as 2–5 bare nouns without the word "no".`;
+  6. NO hard-banned noisy street/chant tokens (no mahraganat, shaabi, shailat, chelat, shelat), NO inline negations ("no X"), NO square brackets, NO fake codes ([Is_MAX_MODE]), NO raw DSP figures (LUFS, dBFS, dB, ms, %), NO vague words (emotional, masterpiece, epic).
+- Put all exclusions in "exclude" as 2–5 bare nouns without "no" (include darbuka, tabla, riq, oriental percussion whenever Arabic vocals ride a Western groove).`;
 
 export async function draftStyle({ idea, route, voiceAttached, instrumental, karaoke, signal }) {
   const out = await callGemini({
     system: STYLE_SYSTEM,
-    input: `Song idea: ${idea}\nRoute: ${route}${voiceAttached ? '\nA saved Voice is attached.' : ''}${instrumental ? '\nInstrumental = On.' : ''}${karaoke ? '\nThis is a minus-one karaoke backing bed: use accompaniment wording, never "instrumental", no solo instruments; exclude lead melody, solos, counter-melodies, vocal-like instrumental hooks.' : ''}`,
+    input: `Song idea: ${idea}\nRoute: ${route}${voiceAttached ? '\nA saved Voice is attached (omit vocal register words).' : ''}${instrumental ? '\nInstrumental = On.' : ''}${karaoke ? '\nThis is a pure -1 Minus-One backing bed: use accompaniment wording, NEVER "instrumental", ban all melodic solo leads (solo violin, unison violins, sax, trumpet, oud, ney, qanun, synth lead); lock exclude on lead melody, solos, counter-melodies, vocal-like hooks.' : ''}`,
     signal,
     schema: {
       type: 'object',
       properties: {
+        proposals: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              mixProfile: { type: 'string' },
+              style: { type: 'string' },
+              exclude: { type: 'string' },
+            },
+            required: ['title', 'style', 'exclude'],
+          },
+        },
         slots: {
           type: 'object',
           properties: { identity: { type: 'string' }, pulse: { type: 'string' }, vocal: { type: 'string' }, players: { type: 'string' }, arc: { type: 'string' }, spectral: { type: 'string' } },
@@ -78,32 +96,42 @@ export async function draftStyle({ idea, route, voiceAttached, instrumental, kar
         exclude: { type: 'string' },
         rationale: { type: 'string' },
       },
-      required: ['slots', 'style', 'exclude'],
+      required: ['proposals', 'slots', 'style', 'exclude'],
     },
   });
+  if (Array.isArray(out?.proposals)) {
+    out.proposals = out.proposals.slice(0, 3).map((p, idx) => ({
+      title: String(p.title || `Proposal ${idx + 1}`),
+      mixProfile: String(p.mixProfile || 'profile_a_warm_acoustic'),
+      style: scrubForbiddenStyle(p.style || ''),
+      exclude: String(p.exclude || '').replace(/\bno\s+/gi, ''),
+    }));
+  }
   if (out?.style) out.style = scrubForbiddenStyle(out.style);
+  else if (out?.proposals?.[0]?.style) out.style = out.proposals[0].style;
   if (out?.slots && typeof out.slots === 'object') {
     for (const k of Object.keys(out.slots)) out.slots[k] = scrubForbiddenStyle(out.slots[k]);
   }
   return out;
 }
 
-const LYRIC_SYSTEM = `You are a professional Egyptian (Cairene) lyricist and Suno v6 lyric engineer.
-Craft: open with a concrete human micro-scene instead of clichés; each 4-line block is one connected thought with cause and effect; every pronoun has a clear referent; never twist natural Cairene grammar for a rhyme (negated present verbs with "ما" keep the final "ش"; participles are negated with "مش"); avoid 80s poetic clichés, Fusha particles (لم، لن، سوف) and trendy slang; 3–5 light words per line, singable in one breath; open, natural rhymes.
-Suno formatting rules:
-- Before each section, a compound English tag on its own line preceded by a blank line: [Section | Groove & Scoped Players | Vocal Delivery] — max 3 cues and under 10 words.
+const LYRIC_SYSTEM = `You are a professional Egyptian / Khaleeji Arabic lyricist and Suno v6 lyric engineer.
+Craft: open with a concrete human micro-scene instead of clichés; each 4-line block is one connected thought with cause and effect; every pronoun has a clear referent; never twist natural colloquial grammar for a rhyme; avoid clichés, schoolbook Fusha particles and trendy slang; 3–5 light words per line, singable in one breath; open, natural rhymes.
+Suno v6 formatting rules:
+- Before each section, a compound English tag on its own line preceded by a blank line: [Section | Groove & Scoped Players | Vocal Delivery] — max 3 cues and under 10 words, gender-neutral vocal cues.
 - Write the chorus out in full every time; never [Repeat Chorus].
 - Parentheses ( ) are only for sung backing-vocal echoes, never for directions.
 - Native Arabic script, one dialect throughout, numbers spelled out in letters.
+- NEVER stretch Arabic root vowels with repeated letters (never write ياااا or روووح — write natural spelling يا, روح).
 - Selective tashkeel only: sukun on colloquial consonants and shadda where it sets the meter; never full tashkeel.
 - 220–400 words total; place any [Instrumental Break | ...] before 75% of the song with no lines under it.
-- End with an [Outro - ...] section followed by [End].
+- End with an [Outro | ...] section followed by [End].
 - No comma at the end of a line.`;
 
 export function writeLyrics({ brief, dialect, structure, existing, signal }) {
   return callGemini({
     system: LYRIC_SYSTEM,
-    input: `${existing ? `Polish and re-format these lyrics without changing their meaning or voice. Fix Suno formatting issues, add compound tags, apply selective tashkeel, spell out numbers:\n\n${existing}` : `Write a complete song.\nBrief: ${brief}\nDialect: ${dialect}\nStructure: ${structure}`}\n\nReturn only the lyrics with tags — no commentary.`,
+    input: `${existing ? `Polish and re-format these lyrics without changing their meaning or voice. Fix Suno formatting issues, collapse stretched vowels, add compound tags, apply selective tashkeel, spell out numbers:\n\n${existing}` : `Write a complete song.\nBrief: ${brief}\nDialect: ${dialect}\nStructure: ${structure}`}\n\nReturn only the lyrics with tags — no commentary.`,
     maxTokens: 6000,
     signal,
   });

@@ -5,6 +5,9 @@ import {
   DEFAULT_PALETTE, GENRE_PRESETS, GUITAR_KINDS, GUITAR_STYLES,
   STRING_SECTIONS, STRING_STYLES, PLAYER_PLACEMENTS, applyPaletteToSong,
 } from './engine/palettes.js';
+import {
+  DEFAULT_BLUEPRINT, COMPLEXITY_TIERS, SETTINGS_MATRIX, dialectIdForLang,
+} from './engine/taxonomy.js';
 
 const KEY = 'sam.v1';
 const uid = (p = '') => p + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
@@ -24,8 +27,29 @@ export function newSong(partial = {}) {
   const duet = Boolean(rest.duet);
   const voiceAttached = Boolean(rest.voiceAttached);
   const instrumental = Boolean(rest.instrumental) || karaoke;
+  const language = normalizeLanguage(rest.language ?? 'ar-eg');
   const defaultGoal = karaoke ? 'karaoke' : duet ? 'duet' : voiceAttached ? 'voice' : 'final';
-  const baseSettings = { goal: defaultGoal, family: 'polished', minutes: 3.5, divergent: false, model: 'v6', variety: 0, maxMode: false, styleInf: 80, weirdness: 25, audioInf: null, duration: '' };
+  const defaultScenario = karaoke ? 'S9_MINUS_ONE' : voiceAttached ? 'S8_VOICE_CLONE' : 'S1_TEXT_BLUEPRINT';
+  const baseSettings = {
+    scenario: defaultScenario,
+    goal: defaultGoal,
+    family: 'polished',
+    minutes: 3.5,
+    divergent: false,
+    model: 'v6',
+    variety: 0,
+    maxMode: false,
+    styleInf: 80,
+    weirdness: 25,
+    audioInf: null,
+    duration: '',
+  };
+  const baseBlueprint = {
+    ...DEFAULT_BLUEPRINT,
+    dialectCtx: dialectIdForLang(language, instrumental),
+    goal: karaoke ? 'Pure -1 Backing Track (Minus-One)' : instrumental ? 'Instrumental' : 'Song',
+    vocalType: instrumental ? 'no_vocals' : voiceAttached ? 'saved_voice_clone' : duet ? 'two_voice_duet' : 'solo_lead',
+  };
   const song = {
     id: uid('s_'),
     title: '',
@@ -36,6 +60,7 @@ export function newSong(partial = {}) {
     exclude: '',
     slots: { identity: '', pulse: '', vocal: '', players: '', arc: '', spectral: '' },
     palette: { ...DEFAULT_PALETTE },
+    blueprint: { ...baseBlueprint },
     vocalsFirst: false,
     lyrics: '',
     versions: [],
@@ -45,8 +70,9 @@ export function newSong(partial = {}) {
     createdAt: nowISO(),
     updatedAt: nowISO(),
     ...rest,
-    language: normalizeLanguage(rest.language ?? 'ar-eg'),
+    language,
     palette: { ...DEFAULT_PALETTE, ...(rest.palette || {}) },
+    blueprint: { ...baseBlueprint, ...(rest.blueprint || {}) },
     voiceAttached,
     duet,
     karaoke,
@@ -142,9 +168,45 @@ const VALID_GUITAR_STYLES = new Set(GUITAR_STYLES.map((g) => g.id));
 const VALID_STRING_SECTIONS = new Set(STRING_SECTIONS.map((s) => s.id));
 const VALID_STRING_STYLES = new Set(STRING_STYLES.map((s) => s.id));
 const VALID_PLACEMENTS = new Set(PLAYER_PLACEMENTS.map((p) => p.id));
+const VALID_TIERS = new Set(COMPLEXITY_TIERS.map((t) => t.id));
+const VALID_SCENARIOS = new Set(SETTINGS_MATRIX.map((s) => s.id));
 
 const pickEnum = (val, allowed, fallback) => (allowed.has(val) ? val : fallback);
 const finiteNum = (val, fallback) => { const n = Number(val); return Number.isFinite(n) ? n : fallback; };
+const strArr = (val, cap = 12) => (Array.isArray(val) ? val.slice(0, cap).map((x) => String(x ?? '').slice(0, 96)).filter(Boolean) : []);
+
+function sanitizeBlueprint(rbp, language, instrumental) {
+  if (!rbp || typeof rbp !== 'object') return undefined;
+  return {
+    tier: pickEnum(rbp.tier, VALID_TIERS, DEFAULT_BLUEPRINT.tier),
+    coreId: SAFE_ID_RE.test(String(rbp.coreId ?? '')) ? String(rbp.coreId) : '',
+    genre: String(rbp.genre ?? DEFAULT_BLUEPRINT.genre).slice(0, 64),
+    subgenre: String(rbp.subgenre ?? DEFAULT_BLUEPRINT.subgenre).slice(0, 80),
+    dialectCtx: SAFE_ID_RE.test(String(rbp.dialectCtx ?? '')) ? String(rbp.dialectCtx) : dialectIdForLang(language, instrumental),
+    moods: strArr(rbp.moods, 6),
+    pulse: SAFE_ID_RE.test(String(rbp.pulse ?? '')) ? String(rbp.pulse) : DEFAULT_BLUEPRINT.pulse,
+    energy: Math.min(10, Math.max(1, Math.round(finiteNum(rbp.energy, 5)))),
+    goal: String(rbp.goal ?? DEFAULT_BLUEPRINT.goal).slice(0, 64),
+    structure: SAFE_ID_RE.test(String(rbp.structure ?? '')) ? String(rbp.structure) : DEFAULT_BLUEPRINT.structure,
+    eraNotes: String(rbp.eraNotes ?? '').slice(0, 220),
+    instruments: strArr(rbp.instruments, 12),
+    productionStyle: String(rbp.productionStyle ?? DEFAULT_BLUEPRINT.productionStyle).slice(0, 64),
+    mixMaster: String(rbp.mixMaster ?? DEFAULT_BLUEPRINT.mixMaster).slice(0, 64),
+    mixProfile: SAFE_ID_RE.test(String(rbp.mixProfile ?? '')) ? String(rbp.mixProfile) : DEFAULT_BLUEPRINT.mixProfile,
+    drums: strArr(rbp.drums, 6),
+    groove: strArr(rbp.groove, 6),
+    bass: strArr(rbp.bass, 6),
+    keys: strArr(rbp.keys, 6),
+    harmony: strArr(rbp.harmony, 6),
+    form: strArr(rbp.form, 6),
+    earCandy: strArr(rbp.earCandy, 6),
+    space: strArr(rbp.space, 6),
+    vocalType: SAFE_ID_RE.test(String(rbp.vocalType ?? '')) ? String(rbp.vocalType) : DEFAULT_BLUEPRINT.vocalType,
+    vocalChars: strArr(rbp.vocalChars, 2),
+    vocalEffects: strArr(rbp.vocalEffects, 6),
+    customTags: String(rbp.customTags ?? '').slice(0, 220),
+  };
+}
 
 function loadStoredAiKey() {
   try {
@@ -184,7 +246,7 @@ export function setAiKey(nextKey, remember = state.settings.rememberKey) {
 function defaults() {
   return {
     version: 1,
-    schemaRev: 2,
+    schemaRev: 3,
     settings: { lang: navigator.language?.startsWith('ar') ? 'ar' : 'en', rememberKey: false, aiModel: 'gemini-4-hydrogen', handle: '' },
     budget: { plan: 'premier', credits: PLANS.premier.credits, downloads: PLANS.premier.downloads, cycleStart: nowISO().slice(0, 10) },
     ledger: [],
@@ -209,12 +271,14 @@ function sanitizeState(rawObj, base = defaults()) {
     const id = mapId(rawSong.id, 's_', songIdMap);
     const rp = rawSong.palette && typeof rawSong.palette === 'object' ? rawSong.palette : {};
     const mappedGenre = rp.genre === 'latin-flamenco' ? 'flamenco-bolero' : rp.genre;
+    const normLang = normalizeLanguage(rawSong.language);
+    const isInst = Boolean(rawSong.instrumental || rawSong.karaoke);
     const clean = newSong({
       ...rawSong,
       applyPalette: false,
       id,
       title: String(rawSong.title ?? ''),
-      language: normalizeLanguage(rawSong.language),
+      language: normLang,
       route: pickEnum(rawSong.route, VALID_ROUTES, 'general'),
       mode: pickEnum(rawSong.mode, VALID_MODES, 'standard'),
       style: String(rawSong.style ?? ''),
@@ -239,7 +303,9 @@ function sanitizeState(rawObj, base = defaults()) {
         stringStyle: pickEnum(rp.stringStyle, VALID_STRING_STYLES, DEFAULT_PALETTE.stringStyle),
         stringWhere: pickEnum(rp.stringWhere, VALID_PLACEMENTS, DEFAULT_PALETTE.stringWhere),
       },
+      blueprint: sanitizeBlueprint(rawSong.blueprint, normLang, isInst),
       settings: rawSong.settings && typeof rawSong.settings === 'object' ? {
+        scenario: pickEnum(rawSong.settings.scenario, VALID_SCENARIOS, rawSong.karaoke ? 'S9_MINUS_ONE' : rawSong.voiceAttached ? 'S8_VOICE_CLONE' : 'S1_TEXT_BLUEPRINT'),
         goal: String(rawSong.settings.goal ?? 'final').slice(0, 24),
         family: String(rawSong.settings.family ?? 'polished').slice(0, 24),
         minutes: Math.min(10, Math.max(0.5, finiteNum(rawSong.settings.minutes, 3.5))),
@@ -298,7 +364,7 @@ function sanitizeState(rawObj, base = defaults()) {
 
   return {
     version: 1,
-    schemaRev: 2,
+    schemaRev: 3,
     settings: {
       lang: rawSet.lang === 'ar' ? 'ar' : rawSet.lang === 'en' ? 'en' : base.settings.lang,
       rememberKey: Boolean(rawSet.rememberKey ?? base.settings.rememberKey),
@@ -346,7 +412,7 @@ function load() {
       parsed.settings.rememberKey = true;
     }
     if (!Array.isArray(parsed.masteringDone) && Array.isArray(legacyMastering)) parsed.masteringDone = legacyMastering;
-    const needsClean = !parsed.schemaRev || parsed.schemaRev < 2;
+    const needsClean = !parsed.schemaRev || parsed.schemaRev < 3;
     const cleanState = sanitizeState(parsed, base);
     if (needsClean) {
       cleanState.songs.forEach((s) => {

@@ -31,7 +31,13 @@ export const MODES = [
 
 export const label = (list, id) => { const x = list.find((i) => i.id === id); return x ? t(x.en, x.ar) : id; };
 
-export const styleLintCtx = (song) => ({ route: song.route, voiceAttached: song.voiceAttached, instrumental: song.instrumental, karaoke: song.karaoke });
+export const styleLintCtx = (song) => ({
+  route: song.route,
+  voiceAttached: song.voiceAttached,
+  instrumental: song.instrumental,
+  karaoke: song.karaoke,
+  scenario: song.settings?.scenario || '',
+});
 export const lyricsLintCtx = (song) => ({ mode: song.mode, instrumental: song.instrumental || song.karaoke, duet: song.duet });
 
 export function songScores(song) {

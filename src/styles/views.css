@@ -427,10 +427,52 @@ html[dir='rtl'] .tool-dl dt { letter-spacing: 0; font-size: 0.76rem; }
 .about { align-self: stretch; }
 .about p + p { margin-top: 10px; }
 
+/* ===== Calibrated Studio Blueprint Architect v2.0 & S1–S10 Matrix ================ */
+.amber-txt { color: var(--amber-hi); }
+.bp-cores-wrap { display: flex; flex-direction: column; gap: 7px; margin-bottom: 12px; }
+.bp-cores {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px;
+  max-height: 186px; overflow-y: auto; padding-inline-end: 2px; scrollbar-width: thin;
+}
+.bp-core {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: start;
+  padding: 8px 11px; border-radius: 11px; border: 1px solid var(--line); background: hsl(30 10% 8%);
+  color: var(--text-2); cursor: pointer; transition: background 0.16s var(--ease), border-color 0.16s var(--ease);
+}
+.bp-core:hover { background: var(--surface-3); border-color: var(--line-strong); color: var(--text); }
+.bp-core.on { background: var(--amber-soft); border-color: hsl(37 70% 55% / 0.42); color: var(--amber-hi); }
+.bp-core-title { font-size: 0.8rem; font-weight: 650; line-height: 1.35; min-width: 0; }
+.bp-core-meta { display: inline-flex; gap: 4px; flex: none; }
+.pal-lanes-bar { width: 100%; margin-bottom: 14px; }
+.pal-lanes-bar button { display: inline-flex; align-items: center; gap: 6px; }
+.pal-lanes-bar button .ic { width: 15px; height: 15px; }
+.pal-lanes-bar button.on .ic { color: var(--amber); }
+.bp-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.bp-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.bp-mini-search { width: 210px; max-width: 100%; padding: 6px 10px; font-size: 0.8rem; border-radius: 9px; }
+.bp-spectral-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pal-pill.is-banned { opacity: 0.35; text-decoration: line-through; }
+.bp-proposals { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+.bp-prop {
+  display: flex; flex-direction: column; gap: 6px; padding: 11px 13px; border-radius: 12px;
+  background: hsl(30 10% 7.5%); border: 1px solid var(--line);
+}
+.bp-prop-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.bp-prop-head strong { font-size: 0.84rem; color: var(--amber-hi); }
+.bp-prop-text { margin: 0; font-size: 0.78rem; line-height: 1.6; color: var(--text-2); word-break: break-word; }
+.ly-struct-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; min-width: 0; }
+.ly-struct-row .select { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+.style-layout > *, .lyrics-layout .card, .lyrics-toolbar { min-width: 0; }
+.matrix-card { grid-column: 1 / -1; }
+.matrix-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.matrix-tile { gap: 5px; }
+.matrix-specs { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 0.75rem; color: var(--amber-hi); }
+
 /* ===== Responsive ================================================================ */
 @media (max-width: 1180px) {
   .manual-grid { grid-template-columns: 1fr 1fr; }
   .rec-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bp-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 1100px) {
   .style-layout, .overview-grid, .settings-layout, .pack-grid, .credits-grid, .credits-top, .fix-layout { grid-template-columns: 1fr; }
@@ -452,14 +494,14 @@ html[dir='rtl'] .tool-dl dt { letter-spacing: 0; font-size: 0.76rem; }
   .hero-stats > div:nth-child(-n + 2) { border-bottom: 1px solid var(--line); }
   .song-row { grid-template-columns: minmax(0, 1fr) auto; }
   .song-row-progress { display: none; }
-  .song-grid, .prompt-grid, .tool-grid, .pal-grid { grid-template-columns: 1fr; }
+  .song-grid, .prompt-grid, .tool-grid, .pal-grid, .bp-cores, .bp-grid-3, .bp-grid-2, .bp-spectral-grid, .matrix-grid, .ly-struct-row { grid-template-columns: 1fr; }
   .toggle-grid, .goal-grid, .take-body, .slider-stack, .manual-grid, .settings-grid, .gauge-card #cr-gauges, .targets { grid-template-columns: 1fr; }
   .tk-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tk-stats.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metrics { grid-template-columns: repeat(2, 1fr); }
   .card { padding: 16px; border-radius: 18px; }
   .card-head { flex-wrap: wrap; }
-  .toolbar-search { max-width: none; }
+  .toolbar-search, .bp-mini-search { max-width: none; width: 100%; }
   .lib-sort { flex: 1 1 auto; }
   .sonic-strip { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
   .sonic-strip::-webkit-scrollbar { display: none; }

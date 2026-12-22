@@ -4,11 +4,20 @@ import { esc, icon, copyText, toast, openModal, debounce } from '../../ui.js';
 import { SLOTS, LIMITS, FIREWALL_EXCLUDES, KARAOKE_EXCLUDES } from '../../engine/knowledge.js';
 import { analyzeStyle, applyStyleFix, mergeExclude, composeSlots, splitExclude } from '../../engine/styleLint.js';
 import {
-  DEFAULT_PALETTE, GENRE_GROUPS, GENRE_PRESETS,
-  GUITAR_KINDS, GUITAR_STYLES, STRING_SECTIONS, STRING_STYLES, PLAYER_PLACEMENTS,
-  buildGuitarClause, buildStringsClause, checkPaletteCollision,
+  DEFAULT_PALETTE, GENRE_PRESETS,
+  buildGuitarClause, buildStringsClause,
   applyPaletteToSong, injectInstrumentClause,
 } from '../../engine/palettes.js';
+import {
+  DEFAULT_BLUEPRINT, COMPLEXITY_TIERS, QUICK_STUDIO_CORES, ADAPTIVE_SPECTRAL_CLAUSES,
+  SUBGENRES_MAP, MOOD_OPTIONS, MOOD_RECOMMENDED_CAP, ENERGY_ARC_PROSE,
+  EXCLUDE_FIREWALL_PRESETS, INSTRUMENT_OPTIONS, RECOMMENDED_INSTRUMENT_CAP,
+  MINUS_ONE_BANNED_LEADS, VOCAL_CHARACTER_CAP,
+  inferSpectralProfile, buildStructureSkeleton, compileBlueprintProposals,
+} from '../../engine/taxonomy.js';
+import {
+  visibleLanes, renderChipPicker, renderLaneBody, renderRackFooter, toggleCapped,
+} from './blueprintLanes.js';
 import { renderFindings, scoreRing, styleLintCtx, ensureAiConfigured } from '../shared.js';
 import { openLibraryPicker } from '../libraryPicker.js';
 import { aiReady, draftStyle } from '../../ai.js';
@@ -16,10 +25,14 @@ import { aiReady, draftStyle } from '../../ai.js';
 const COMMON_EXCLUDES = ['autotune', 'harsh distortion', 'muddy low-mids', 'EDM drop', 'trap hi-hats', 'lo-fi hiss', 'harsh clipping', 'mumble', 'spoken word'];
 
 export function render(root, song, ctx) {
-  let lane = 'genre';
+  let bp = { ...DEFAULT_BLUEPRINT, ...(song.blueprint || {}) };
+  let pal = { ...DEFAULT_PALETTE, ...(song.palette || {}) };
+  let lane = 'core';
   let genreGroup = 'all';
   let syncRig = true;
-  let pal = { ...DEFAULT_PALETTE, ...(song.palette || {}) };
+  let instFilter = '';
+  let moodFilter = '';
+  let showProposals = true;
 
   root.innerHTML = `
   <div class="style-layout">
@@ -27,29 +40,40 @@ export function render(root, song, ctx) {
       <section class="card palette-rack" id="palette-rack" aria-labelledby="pal-h">
         <div class="card-head pal-head">
           <div>
-            <h2 id="pal-h">${icon('bolt')}${t('Sonic Palette · Genre, Guitars & Strings', 'اللوحة الصوتية · النوع والجيتار والوتريات')}</h2>
-            <p class="card-sub">${t('Choose a genre blueprint, guitar kind & playing style, and strings section & bowing.', 'اختر قالب النوع الموسيقي، ونوع وأسلوب عزف الجيتار، وقسم وأسلوب الوتريات.')}</p>
+            <h2 id="pal-h">${icon('bolt')}${t('Studio Blueprint Architect · v6 Calibrated', 'مهندس المخطط الاستوديوي · معاير لـ v6')}</h2>
+            <p class="card-sub">${t('8 Quick Studio Cores, 7 calibrated modules, Guitars & Strings rig, and 3 ready proposals.', '٨ أنوية استوديو سريعة، ٧ وحدات معايرة، الجيتار والوتريات، و٣ مقترحات جاهزة.')}</p>
           </div>
-          <div class="seg" id="pal-lanes" role="tablist" aria-label="${t('Palette sections', 'أقسام اللوحة الصوتية')}">
-            <button type="button" role="tab" data-lane="genre" id="pal-lane-genre" class="on">${icon('compass')}${t('Genres', 'الأنواع')}</button>
-            <button type="button" role="tab" data-lane="guitar" id="pal-lane-guitar">${icon('guitar')}${t('Guitars', 'الجيتار')}</button>
-            <button type="button" role="tab" data-lane="strings" id="pal-lane-strings">${icon('strings')}${t('Strings', 'الوتريات')}</button>
+          <div class="seg seg-sm" id="bp-tiers" role="group" aria-label="${t('Complexity tier', 'مستوى التفصيل')}">
+            ${COMPLEXITY_TIERS.map((tr) => `<button type="button" data-tier="${tr.id}" id="bp-tier-${tr.id}" class="${bp.tier === tr.id ? 'on' : ''}" title="${esc(L(tr.desc))}">${esc(L(tr.label))}</button>`).join('')}
           </div>
         </div>
+
+        <div class="bp-cores-wrap">
+          <span class="eyebrow">${t('Quick Studio Cores (1-click calibrated rigs)', 'أنوية الاستوديو السريعة (ضبط فوري متكامل)')}</span>
+          <div class="bp-cores" id="bp-cores">
+            ${QUICK_STUDIO_CORES.map((c) => `
+              <button type="button" class="bp-core ${bp.coreId === c.id ? 'on' : ''}" data-core="${c.id}" id="bp-core-${c.id}">
+                <span class="bp-core-title" dir="auto">${esc(L(c.label))}</span>
+                <span class="bp-core-meta"><span class="badge" dir="ltr">${esc(c.model)}</span><span class="badge badge-amber" dir="ltr">${esc(ADAPTIVE_SPECTRAL_CLAUSES[c.mixProfile]?.short || 'A')}</span></span>
+              </button>`).join('')}
+          </div>
+        </div>
+
+        <div class="seg pal-lanes-bar" id="pal-lanes" role="tablist" aria-label="${t('Blueprint modules', 'وحدات المخطط')}"></div>
         <div id="pal-body" class="pal-body"></div>
         <div id="pal-foot" class="pal-foot"></div>
       </section>
 
       <section class="card" aria-labelledby="st-h">
         <div class="card-head">
-          <div><h2 id="st-h">${icon('sliders')}${t('Style of Music', 'صندوق الأسلوب')}</h2><p class="card-sub">${t(`Custom Mode · ${LIMITS.styleMin}–${LIMITS.styleIdeal} characters · weight decays left to right`, `Custom Mode · ${num(LIMITS.styleMin)}–${num(LIMITS.styleIdeal)} حرفاً · الوزن يتناقص من اليسار لليمين`)}</p></div>
+          <div><h2 id="st-h">${icon('sliders')}${t('Style of Music', 'صندوق الأسلوب')}</h2><p class="card-sub">${t(`Custom Mode · ${LIMITS.styleMin}–${LIMITS.styleIdeal} characters (cap ${LIMITS.styleMax}) · weight decays left to right`, `Custom Mode · ${num(LIMITS.styleMin)}–${num(LIMITS.styleIdeal)} حرفاً (سقف ${num(LIMITS.styleMax)}) · الوزن يتناقص من اليسار لليمين`)}</p></div>
           <div class="row">
             <button class="btn btn-sm btn-ghost" id="st-library" type="button">${icon('library')}${t('Library', 'المكتبة')}</button>
-            <button class="btn btn-sm btn-ghost" id="st-ai" type="button">${icon('sparkle')}${t('AI draft', 'مسودة بالذكاء')}</button>
+            <button class="btn btn-sm btn-ghost" id="st-ai" type="button">${icon('sparkle')}${t('AI 3-Draft', '٣ مسودات ذكية')}</button>
             <button class="btn btn-sm" id="st-copy" type="button">${icon('copy')}${t('Copy', 'نسخ')}</button>
           </div>
         </div>
-        <textarea class="textarea code" id="st-style" rows="7" spellcheck="false" dir="ltr" placeholder="Late-night neo-soul studio ballad, warm close-miked lead vocal; laid-back behind-the-beat rimshot and kick locked with gliding fingerstyle bass; conversational Egyptian Arabic phrasing…">${esc(song.style)}</textarea>
+        <textarea class="textarea code" id="st-style" rows="7" spellcheck="false" dir="ltr" placeholder="Late-night neo-soul studio ballad, warm close-miked lead vocal; laid-back behind-the-beat rimshot and kick locked with gliding fingerstyle bass; close-miked felt piano…">${esc(song.style)}</textarea>
         <div class="meter-wrap">
           <div class="meter" id="st-meter" aria-hidden="true">
             <span class="zone" style="inset-inline-start:${(LIMITS.styleMin / LIMITS.styleMax) * 100}%; width:${((LIMITS.styleIdeal - LIMITS.styleMin) / LIMITS.styleMax) * 100}%"></span>
@@ -69,11 +93,14 @@ export function render(root, song, ctx) {
 
       <section class="card" aria-labelledby="ex-h">
         <div class="card-head">
-          <div><h2 id="ex-h">${icon('shield')}${t('Exclude Styles', 'الاستبعادات Exclude Styles')}</h2><p class="card-sub">${t('Bare nouns, no “no”. 2–4 decisive items.', 'أسماء مجردة بلا no. من ٢ إلى ٤ عناصر حاسمة.')}</p></div>
+          <div><h2 id="ex-h">${icon('shield')}${t('Exclude Styles Firewall', 'جدار الاستبعادات Exclude Styles')}</h2><p class="card-sub">${t('Bare nouns, auto-strips “no”. 2–4 decisive items.', 'أسماء مجردة بلا no. من ٢ إلى ٤ عناصر حاسمة.')}</p></div>
           <button class="btn btn-sm" id="ex-copy" type="button">${icon('copy')}${t('Copy', 'نسخ')}</button>
         </div>
-        <textarea class="textarea code" id="st-exclude" rows="2" spellcheck="false" dir="ltr" placeholder="autotune, harsh distortion">${esc(song.exclude)}</textarea>
+        <textarea class="textarea code" id="st-exclude" rows="2" spellcheck="false" dir="ltr" placeholder="darbuka, tabla, riq, oriental percussion">${esc(song.exclude)}</textarea>
         <div class="stack-sm ex-suggest">
+          <div class="chips" id="ex-presets">
+            ${EXCLUDE_FIREWALL_PRESETS.map((pr) => `<button class="chip" id="ex-preset-${pr.id}" data-addex="${esc(pr.value)}" type="button" title="${esc(pr.value)}">${icon('shield')}${esc(L(pr.label))}</button>`).join('')}
+          </div>
           <div class="row" id="ex-firewall-row" ${song.route === 'firewall' ? '' : 'hidden'}><span class="eyebrow">${t('Firewall', 'جدار العزل')}</span><button class="chip" id="ex-add-firewall" data-addex="${FIREWALL_EXCLUDES.join(', ')}" type="button">${icon('plus')}${FIREWALL_EXCLUDES.join(', ')}</button></div>
           ${song.karaoke ? `<div class="row"><span class="eyebrow">-1</span><button class="chip" id="ex-add-karaoke" data-addex="${KARAOKE_EXCLUDES.join(', ')}" type="button">${icon('plus')}${KARAOKE_EXCLUDES.join(', ')}</button></div>` : ''}
           <div class="chips" id="ex-chips">${COMMON_EXCLUDES.map((x, i) => `<button class="chip" id="ex-chip-${i}" data-addex="${x}" type="button">${icon('plus')}${x}</button>`).join('')}</div>
@@ -82,7 +109,7 @@ export function render(root, song, ctx) {
 
       <details class="card composer" id="composer" ${song.style ? '' : 'open'}>
         <summary class="card-head composer-summary" id="composer-toggle">
-          <div><h2>${icon('layers')}${t('6-slot composer', 'مترجم الخانات الست')}</h2><p class="card-sub">${t('Build the brief slot by slot, then apply it to the Style Box.', 'ابنِ الموجز خانة بخانة ثم طبّقه على صندوق الأسلوب.')}</p></div>
+          <div><h2>${icon('layers')}${t('6-slot manual composer', 'مترجم الخانات الست اليدوي')}</h2><p class="card-sub">${t('Fine-tune individual slots directly, then apply to the Style Box.', 'عدّل كل خانة يدوياً ثم طبّقها على صندوق الأسلوب.')}</p></div>
           <span class="chev">${icon('arrow')}</span>
         </summary>
         <div class="slots">
@@ -106,7 +133,7 @@ export function render(root, song, ctx) {
       <section class="card analysis-card" aria-labelledby="an-h">
         <div class="analysis-top">
           <div id="st-score"></div>
-          <div><h2 id="an-h">${t('Style analysis', 'تحليل الأسلوب')}</h2><p class="card-sub">${t('Live checks against the v6 algorithm', 'فحص لحظي وفق خوارزمية v6')}</p></div>
+          <div><h2 id="an-h">${t('Style analysis', 'تحليل الأسلوب')}</h2><p class="card-sub">${t('Calibrated v2.0 guardrails', 'حواجز v2.0 المعايرة')}</p></div>
         </div>
         <dl class="metrics" id="st-metrics"></dl>
         <div id="st-findings"></div>
@@ -116,6 +143,7 @@ export function render(root, song, ctx) {
 
   const styleEl = root.querySelector('#st-style');
   const exEl = root.querySelector('#st-exclude');
+  const palLanesEl = root.querySelector('#pal-lanes');
   const palBody = root.querySelector('#pal-body');
   const palFoot = root.querySelector('#pal-foot');
 
@@ -140,7 +168,6 @@ export function render(root, song, ctx) {
     ctx.refreshBadges();
   };
 
-  // Composer helpers
   const slotVals = () => Object.fromEntries(SLOTS.map((s) => [s.id, root.querySelector(`#slot-${s.id}`).value]));
   const setSlotInputs = (slotsObj = {}) => {
     SLOTS.forEach((s) => {
@@ -161,11 +188,13 @@ export function render(root, song, ctx) {
     route: song.route,
     slots: { ...(song.slots || {}) },
     palette: { ...pal },
+    blueprint: JSON.parse(JSON.stringify(bp)),
     family: song.settings?.family || 'polished',
   });
 
   const restoreState = (snap) => {
     pal = { ...snap.palette };
+    bp = { ...snap.blueprint };
     styleEl.value = snap.style;
     exEl.value = snap.exclude;
     setSlotInputs(snap.slots);
@@ -175,6 +204,7 @@ export function render(root, song, ctx) {
       route: snap.route,
       slots: snap.slots,
       palette: { ...pal },
+      blueprint: { ...bp },
       settings: { ...song.settings, family: snap.family },
     });
     drawPalette();
@@ -189,124 +219,188 @@ export function render(root, song, ctx) {
     analyze();
   };
 
-  // Sonic Palette Rack rendering ---------------------------------------------
+  const persistBpPal = debounce(() => {
+    patchSong(song.id, { blueprint: { ...bp }, palette: { ...pal } });
+  }, 100);
+
   const drawPalette = () => {
-    root.querySelectorAll('#pal-lanes [data-lane]').forEach((b) => {
-      const on = b.dataset.lane === lane;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-selected', on);
-    });
+    root.querySelectorAll('#bp-tiers [data-tier]').forEach((b) => b.classList.toggle('on', b.dataset.tier === bp.tier));
+    root.querySelectorAll('#bp-cores [data-core]').forEach((b) => b.classList.toggle('on', b.dataset.core === bp.coreId));
 
-    const activePreset = GENRE_PRESETS.find((g) => g.id === pal.genre);
-    const effRoute = activePreset ? activePreset.route : song.route;
-    const gClause = buildGuitarClause(pal);
-    const sClause = buildStringsClause(pal, effRoute, song.karaoke);
-    const gkObj = GUITAR_KINDS.find((g) => g.id === pal.guitarKind) || GUITAR_KINDS[0];
-    const gsObj = GUITAR_STYLES.find((g) => g.id === pal.guitarStyle) || GUITAR_STYLES[0];
-    const ssObj = STRING_SECTIONS.find((s) => s.id === pal.stringSection) || STRING_SECTIONS[0];
-    const stObj = STRING_STYLES.find((s) => s.id === pal.stringStyle) || STRING_STYLES[0];
+    const lanes = visibleLanes(bp.tier);
+    if (!lanes.some((l) => l.id === lane)) lane = 'core';
+    palLanesEl.innerHTML = lanes.map((l) => `
+      <button type="button" role="tab" aria-selected="${lane === l.id}" data-lane="${l.id}" id="pal-lane-${l.id}" class="${lane === l.id ? 'on' : ''}">${icon(l.icon)}${t(l.en, l.ar)}</button>
+    `).join('');
 
-    if (lane === 'genre') {
-      const list = GENRE_PRESETS.filter((g) => genreGroup === 'all' || g.group === genreGroup);
-      palBody.innerHTML = `
-        <div class="pal-bar">
-          <div class="chips" id="pal-groups">
-            ${GENRE_GROUPS.map((grp) => `<button type="button" class="chip ${genreGroup === grp.id ? 'on' : ''}" data-pal-group="${grp.id}" id="pal-grp-${grp.id}">${esc(t(grp.en, grp.ar))}</button>`).join('')}
-          </div>
-          <label class="switch small"><input type="checkbox" id="pal-sync-rig" ${syncRig ? 'checked' : ''} /><span class="track"></span>${t('Load recommended guitar & strings', 'تحميل الجيتار والوتريات الموصى بها')}</label>
-        </div>
-        <div class="pal-grid" role="listbox" aria-label="${t('Genre blueprints', 'قوالب الأنواع الموسيقية')}">
-          ${list.map((g) => {
-            const on = pal.genre === g.id;
-            const rBadge = g.route === 'firewall' ? 'badge-amber' : g.route === 'regional' ? 'badge-blue' : '';
-            const rLabel = g.route === 'firewall' ? t('Firewall', 'عزل') : g.route === 'regional' ? t('Regional', 'إقليمي') : t('General', 'عام');
-            return `<button type="button" role="option" aria-selected="${on}" class="pal-tile ${on ? 'on' : ''}" data-pal-genre="${g.id}" id="pal-genre-${g.id}">
-              <span class="pal-tile-top"><strong dir="auto">${esc(L(g.name))}</strong><span class="badge ${rBadge}">${esc(rLabel)}</span></span>
-              <small dir="auto">${esc(L(g.sub))}</small>
-            </button>`;
-          }).join('')}
-        </div>`;
-    } else if (lane === 'guitar') {
-      const noG = pal.guitarKind === 'none';
-      palBody.innerHTML = `
-        <div class="pal-section">
-          <span class="eyebrow">${t('1 · Guitar kind & tone', '١ · نوع الجيتار وطابعه')}</span>
-          <div class="pal-pills">
-            ${GUITAR_KINDS.map((g) => `<button type="button" class="pal-pill ${pal.guitarKind === g.id ? 'on' : ''}" data-pal-gk="${g.id}" id="pal-gk-${g.id}">${esc(L(g.name))}</button>`).join('')}
-          </div>
-        </div>
-        <div class="pal-section ${noG ? 'is-disabled' : ''}">
-          <span class="eyebrow">${t('2 · Playing style (ADSR articulation)', '٢ · أسلوب العزف والنطق الحركي')}</span>
-          <div class="pal-pills">
-            ${GUITAR_STYLES.map((g) => `<button type="button" class="pal-pill ${pal.guitarStyle === g.id ? 'on' : ''}" data-pal-gs="${g.id}" id="pal-gs-${g.id}" ${noG ? 'disabled' : ''}>${esc(L(g.name))}</button>`).join('')}
-          </div>
-        </div>
-        <div class="pal-section ${noG ? 'is-disabled' : ''}">
-          <span class="eyebrow">${t('3 · Mix placement (1–3 kHz vocal pocket protection)', '٣ · التموضع الزمني (حماية جيب الغناء 1–3 kHz)')}</span>
-          <div class="pal-pills">
-            ${PLAYER_PLACEMENTS.map((p) => `<button type="button" class="pal-pill ${pal.guitarWhere === p.id ? 'on' : ''}" data-pal-gw="${p.id}" id="pal-gw-${p.id}" ${noG ? 'disabled' : ''}>${esc(L(p.name))}</button>`).join('')}
-          </div>
-        </div>
-        <div class="pal-clause">
-          <code dir="ltr">${gClause ? esc(gClause) : `<span class="faint">${t('Pick a guitar kind above to preview its kinetic v6 clause…', 'اختر نوع جيتار بالأعلى لمعاينة صياغته الحركية لـ v6…')}</span>`}</code>
-          <button type="button" class="btn btn-xs" id="pal-inject-guitar" ${noG ? 'disabled' : ''}>${icon('plus')}${t('Inject guitar only', 'أدرج الجيتار فقط')}</button>
-        </div>`;
-    } else {
-      const noS = pal.stringSection === 'none';
-      palBody.innerHTML = `
-        <div class="pal-section">
-          <span class="eyebrow">${t('1 · Strings section & ensemble size', '١ · قسم الوتريات وحجم الفرقة')}</span>
-          <div class="pal-pills">
-            ${STRING_SECTIONS.map((s) => `<button type="button" class="pal-pill ${pal.stringSection === s.id ? 'on' : ''}" data-pal-ss="${s.id}" id="pal-ss-${s.id}">${esc(L(s.name))}</button>`).join('')}
-          </div>
-        </div>
-        <div class="pal-section ${noS ? 'is-disabled' : ''}">
-          <span class="eyebrow">${t('2 · Bowing & articulation style', '٢ · أسلوب القوس والتعبير')}</span>
-          <div class="pal-pills">
-            ${STRING_STYLES.map((s) => `<button type="button" class="pal-pill ${pal.stringStyle === s.id ? 'on' : ''}" data-pal-st="${s.id}" id="pal-st-${s.id}" ${noS ? 'disabled' : ''}>${esc(L(s.name))}</button>`).join('')}
-          </div>
-        </div>
-        <div class="pal-section ${noS ? 'is-disabled' : ''}">
-          <span class="eyebrow">${t('3 · Mix placement (1–3 kHz vocal pocket protection)', '٣ · التموضع الزمني (حماية جيب الغناء 1–3 kHz)')}</span>
-          <div class="pal-pills">
-            ${PLAYER_PLACEMENTS.map((p) => `<button type="button" class="pal-pill ${pal.stringWhere === p.id ? 'on' : ''}" data-pal-sw="${p.id}" id="pal-sw-${p.id}" ${noS ? 'disabled' : ''}>${esc(L(p.name))}</button>`).join('')}
-          </div>
-        </div>
-        <div class="pal-clause">
-          <code dir="ltr">${sClause ? esc(sClause) : `<span class="faint">${t('Pick a strings section above to preview its kinetic v6 clause…', 'اختر قسم وتريات بالأعلى لمعاينة صياغته الحركية لـ v6…')}</span>`}</code>
-          <button type="button" class="btn btn-xs" id="pal-inject-strings" ${noS ? 'disabled' : ''}>${icon('plus')}${t('Inject strings only', 'أدرج الوتريات فقط')}</button>
-        </div>`;
-    }
-
-    const collision = checkPaletteCollision(pal, song.karaoke);
-    const sumGenre = activePreset ? L(activePreset.name) : t('Custom genre', 'نوع مخصص');
-    const sumGuitar = gkObj.id === 'none' ? t('No guitar', 'بدون جيتار') : `${L(gkObj.name)} · ${L(gsObj.name)}`;
-    const sumStrings = ssObj.id === 'none' ? t('No strings', 'بدون وتريات') : `${L(ssObj.name)} · ${L(stObj.name)}`;
-
-    palFoot.innerHTML = `
-      ${collision ? `<div class="finding lv-warn pal-warn"><span class="lv">${icon('alert')}</span><span>${esc(L(collision))}</span><span></span></div>` : ''}
-      <div class="pal-foot-bar">
-        <div class="chips pal-summary">
-          <button type="button" class="chip ${activePreset ? 'on' : ''}" data-lane="genre" id="pal-sum-genre">${icon('compass')}<span>${esc(sumGenre)}</span></button>
-          <button type="button" class="chip ${gkObj.id !== 'none' ? 'on' : ''}" data-lane="guitar" id="pal-sum-guitar">${icon('guitar')}<span>${esc(sumGuitar)}</span></button>
-          <button type="button" class="chip ${ssObj.id !== 'none' ? 'on' : ''}" data-lane="strings" id="pal-sum-strings">${icon('strings')}<span>${esc(sumStrings)}</span></button>
-        </div>
-        <div class="row">
-          ${activePreset?.libCat ? `<a class="btn btn-sm btn-ghost" href="#/library?cat=${activePreset.libCat}" id="pal-lib-cat">${icon('library')}${t('20 family prompts', '٢٠ أمراً من العائلة')}</a>` : ''}
-          <button type="button" class="btn btn-sm btn-primary" id="pal-apply-all">${icon('check')}${t('Apply blueprint to Style Box', 'طبّق القالب على صندوق الأسلوب')}</button>
-        </div>
-      </div>`;
+    palBody.innerHTML = renderLaneBody({ lane, song, bp, pal, genreGroup, syncRig, moodFilter, instFilter });
+    palFoot.innerHTML = renderRackFooter({ song, bp, pal, showProposals });
   };
 
-  const persistPal = () => patchSong(song.id, { palette: { ...pal } });
+  const applyProposalObj = (pr, labelMsg) => {
+    const snap = snapshotState();
+    setValues(pr.style, pr.exclude, {
+      palette: { ...pal },
+      blueprint: { ...bp, mixProfile: pr.mixProfile },
+      route: pr.route,
+      settings: { ...song.settings, scenario: pr.scenario || song.settings.scenario },
+      pipeline: { ...song.pipeline, style: true },
+    });
+    toast(labelMsg || t('Calibrated blueprint applied to Style Box', 'تم تطبيق المخطط المعاير على صندوق الأسلوب'), 'ok', {
+      label: t('Undo', 'تراجع'),
+      onClick: () => restoreState(snap),
+    });
+  };
 
-  root.querySelector('#palette-rack').addEventListener('change', (e) => {
-    if (e.target.id === 'pal-sync-rig') syncRig = e.target.checked;
+  // Delegated input & change events inside #palette-rack ---------------------
+  const rackEl = root.querySelector('#palette-rack');
+
+  rackEl.addEventListener('change', (e) => {
+    const id = e.target.id;
+    if (id === 'pal-sync-rig') { syncRig = e.target.checked; return; }
+    if (id === 'bp-genre') {
+      bp.genre = e.target.value;
+      const subs = SUBGENRES_MAP[bp.genre] || [];
+      bp.subgenre = subs[0] || '';
+      bp.coreId = '';
+      bp.mixProfile = inferSpectralProfile(bp, pal);
+      persistBpPal(); drawPalette(); return;
+    }
+    if (id === 'bp-subgenre') { bp.subgenre = e.target.value; bp.coreId = ''; persistBpPal(); drawPalette(); return; }
+    if (id === 'bp-goal') {
+      bp.goal = e.target.value;
+      if (bp.goal === 'Pure -1 Backing Track (Minus-One)') {
+        bp.instruments = bp.instruments.filter((x) => !MINUS_ONE_BANNED_LEADS.some((b) => b.toLowerCase() === x.toLowerCase()));
+      }
+      persistBpPal(); drawPalette(); return;
+    }
+    if (id === 'bp-structure') { bp.structure = e.target.value; persistBpPal(); drawPalette(); return; }
+    if (id === 'bp-prod') { bp.productionStyle = e.target.value; bp.coreId = ''; persistBpPal(); drawPalette(); return; }
+    if (id === 'bp-mix') { bp.mixMaster = e.target.value; persistBpPal(); drawPalette(); return; }
+    if (id === 'bp-vtype') { bp.vocalType = e.target.value; persistBpPal(); drawPalette(); return; }
+    if (id === 'bp-dialect') { bp.dialectCtx = e.target.value; persistBpPal(); drawPalette(); return; }
+    if (id === 'bp-energy' || id === 'bp-era') drawPalette();
   });
 
-  root.querySelector('#palette-rack').addEventListener('click', (e) => {
+  rackEl.addEventListener('input', (e) => {
+    const id = e.target.id;
+    if (id === 'bp-energy') {
+      bp.energy = Number(e.target.value);
+      e.target.style.setProperty('--p', `${((bp.energy - 1) / 9) * 100}%`);
+      const info = ENERGY_ARC_PROSE[bp.energy] || ENERGY_ARC_PROSE[5];
+      const numEl = rackEl.querySelector('#bp-energy-num');
+      const proseEl = rackEl.querySelector('#bp-energy-prose');
+      if (numEl) numEl.textContent = `${num(bp.energy)} / ${num(10)}`;
+      if (proseEl) proseEl.textContent = t(info.prose, `${info.ar} — ${info.prose}`);
+      persistBpPal();
+      return;
+    }
+    if (id === 'bp-era') { bp.eraNotes = e.target.value; persistBpPal(); return; }
+    if (id === 'bp-mood-filter') {
+      moodFilter = e.target.value;
+      const listEl = rackEl.querySelector('#bp-mood-list');
+      const filtered = moodFilter ? MOOD_OPTIONS.filter((m) => m.toLowerCase().includes(moodFilter.toLowerCase())) : MOOD_OPTIONS.slice(0, 26);
+      if (listEl) listEl.innerHTML = renderChipPicker(filtered, bp.moods, 'bp-mood', 'bp-mood');
+      return;
+    }
+    if (id === 'bp-inst-filter') {
+      instFilter = e.target.value;
+      const listEl = rackEl.querySelector('#bp-inst-list');
+      const isMinusOne = Boolean(song.karaoke || bp.goal === 'Pure -1 Backing Track (Minus-One)');
+      const bannedSet = isMinusOne ? new Set(MINUS_ONE_BANNED_LEADS.map((x) => x.toLowerCase())) : null;
+      const filtered = instFilter ? INSTRUMENT_OPTIONS.filter((x) => x.toLowerCase().includes(instFilter.toLowerCase())) : INSTRUMENT_OPTIONS.slice(0, 32);
+      if (listEl) listEl.innerHTML = renderChipPicker(filtered, bp.instruments, 'bp-inst', 'bp-inst', bannedSet);
+    }
+  });
+
+  rackEl.addEventListener('click', (e) => {
+    const tierBtn = e.target.closest('[data-tier]');
+    if (tierBtn) { bp.tier = tierBtn.dataset.tier; persistBpPal(); drawPalette(); return; }
+
+    const coreBtn = e.target.closest('[data-core]');
+    if (coreBtn) {
+      const core = QUICK_STUDIO_CORES.find((c) => c.id === coreBtn.dataset.core);
+      if (!core) return;
+      const snap = snapshotState();
+      bp = { ...bp, ...core.blueprint, coreId: core.id, mixProfile: core.mixProfile };
+      if (syncRig && core.palette) pal = { ...pal, ...core.palette };
+      const proposals = compileBlueprintProposals(song, bp, pal);
+      const first = proposals[0];
+      setValues(first.style, first.exclude, {
+        palette: { ...pal },
+        blueprint: { ...bp },
+        route: core.route || first.route,
+        settings: { ...song.settings, model: core.model, scenario: core.scenario },
+      });
+      drawPalette();
+      toast(t(`Loaded Quick Studio Core: ${L(core.label)}`, `تم تحميل النواة السريعة: ${L(core.label)}`), 'ok', {
+        label: t('Undo', 'تراجع'),
+        onClick: () => restoreState(snap),
+      });
+      return;
+    }
+
     const laneBtn = e.target.closest('[data-lane]');
     if (laneBtn) { lane = laneBtn.dataset.lane; drawPalette(); return; }
+
+    if (e.target.closest('#bp-toggle-props')) { showProposals = !showProposals; drawPalette(); return; }
+
+    const propBtn = e.target.closest('[data-apply-prop]');
+    if (propBtn) {
+      const idx = Number(propBtn.dataset.applyProp);
+      const proposals = compileBlueprintProposals(song, bp, pal);
+      if (proposals[idx]) applyProposalObj(proposals[idx], t(`Applied ${L(proposals[idx].title)}`, `تم تطبيق ${L(proposals[idx].title)}`));
+      return;
+    }
+
+    if (e.target.closest('#bp-send-structure')) {
+      const prevLyrics = song.lyrics || '';
+      const skel = buildStructureSkeleton(bp.structure, pal, { instrumental: song.instrumental || song.karaoke });
+      const nextLyrics = prevLyrics.trim() ? `${prevLyrics.trim()}\n\n${skel}` : skel;
+      patchSong(song.id, { lyrics: nextLyrics, blueprint: { ...bp } });
+      ctx.refreshBadges();
+      toast(t('Structure meta-tag skeleton sent to Lyrics Box', 'تم إرسال هيكل الوسوم المركبة إلى صندوق الكلمات'), 'ok', {
+        label: t('Undo', 'تراجع'),
+        onClick: () => { patchSong(song.id, { lyrics: prevLyrics }); ctx.refreshBadges(); },
+      });
+      return;
+    }
+
+    const pulseBtn = e.target.closest('[data-bp-pulse]');
+    if (pulseBtn && !pulseBtn.disabled) { bp.pulse = pulseBtn.dataset.bpPulse; persistBpPal(); drawPalette(); return; }
+
+    const profBtn = e.target.closest('[data-bp-prof]');
+    if (profBtn) { bp.mixProfile = profBtn.dataset.bpProf; persistBpPal(); drawPalette(); return; }
+
+    const arrayToggles = [
+      ['bpMood', 'moods', MOOD_RECOMMENDED_CAP],
+      ['bpInst', 'instruments', RECOMMENDED_INSTRUMENT_CAP],
+      ['bpVchar', 'vocalChars', VOCAL_CHARACTER_CAP],
+      ['bpVfx', 'vocalEffects', 3],
+      ['bpDrum', 'drums', 2],
+      ['bpGroove', 'groove', 2],
+      ['bpBass', 'bass', 2],
+      ['bpKeys', 'keys', 2],
+      ['bpHarm', 'harmony', 2],
+      ['bpForm', 'form', 2],
+      ['bpCandy', 'earCandy', 2],
+      ['bpSpace', 'space', 2],
+    ];
+    for (const [dataKey, field, cap] of arrayToggles) {
+      const attr = `data-${dataKey.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}`;
+      const btn = e.target.closest(`[${attr}]`);
+      if (btn && !btn.disabled) {
+        const { list, capped } = toggleCapped(bp[field], btn.dataset[dataKey], cap);
+        if (capped) {
+          toast(t(`Capped at ${num(cap)} items to prevent v6 prompt fatigue`, `الحد الأقصى ${num(cap)} عناصر لمنع إرهاق أمر v6`), 'err');
+          return;
+        }
+        bp[field] = list;
+        persistBpPal();
+        drawPalette();
+        return;
+      }
+    }
 
     const grpBtn = e.target.closest('[data-pal-group]');
     if (grpBtn) { genreGroup = grpBtn.dataset.palGroup; drawPalette(); return; }
@@ -314,31 +408,40 @@ export function render(root, song, ctx) {
     const genBtn = e.target.closest('[data-pal-genre]');
     if (genBtn) {
       const id = genBtn.dataset.palGenre;
-      if (pal.genre === id) {
-        pal.genre = '';
-      } else {
-        pal.genre = id;
-        const preset = GENRE_PRESETS.find((g) => g.id === id);
-        if (preset && syncRig) Object.assign(pal, preset.defaults);
-      }
-      persistPal();
+      const snap = snapshotState();
+      pal.genre = id;
+      const preset = GENRE_PRESETS.find((g) => g.id === id);
+      if (preset && syncRig) Object.assign(pal, preset.defaults);
+      const built = applyPaletteToSong(song, pal);
+      setSlotInputs(built.slots);
+      setValues(built.style, built.exclude, {
+        palette: { ...pal },
+        slots: built.slots,
+        route: built.route,
+        settings: { ...song.settings, family: built.family },
+      });
       drawPalette();
+      drawPreview();
+      toast(t('Sonic blueprint loaded into Style Box', 'تم تحميل القالب الصوتي في صندوق الأسلوب'), 'ok', {
+        label: t('Undo', 'تراجع'),
+        onClick: () => restoreState(snap),
+      });
       return;
     }
 
     const gk = e.target.closest('[data-pal-gk]');
-    if (gk) { pal.guitarKind = gk.dataset.palGk; persistPal(); drawPalette(); return; }
+    if (gk) { pal.guitarKind = gk.dataset.palGk; persistBpPal(); drawPalette(); return; }
     const gs = e.target.closest('[data-pal-gs]');
-    if (gs) { pal.guitarStyle = gs.dataset.palGs; persistPal(); drawPalette(); return; }
+    if (gs) { pal.guitarStyle = gs.dataset.palGs; persistBpPal(); drawPalette(); return; }
     const gw = e.target.closest('[data-pal-gw]');
-    if (gw) { pal.guitarWhere = gw.dataset.palGw; persistPal(); drawPalette(); return; }
+    if (gw) { pal.guitarWhere = gw.dataset.palGw; persistBpPal(); drawPalette(); return; }
 
     const ss = e.target.closest('[data-pal-ss]');
-    if (ss) { pal.stringSection = ss.dataset.palSs; persistPal(); drawPalette(); return; }
+    if (ss) { pal.stringSection = ss.dataset.palSs; persistBpPal(); drawPalette(); return; }
     const st = e.target.closest('[data-pal-st]');
-    if (st) { pal.stringStyle = st.dataset.palSt; persistPal(); drawPalette(); return; }
+    if (st) { pal.stringStyle = st.dataset.palSt; persistBpPal(); drawPalette(); return; }
     const sw = e.target.closest('[data-pal-sw]');
-    if (sw) { pal.stringWhere = sw.dataset.palSw; persistPal(); drawPalette(); return; }
+    if (sw) { pal.stringWhere = sw.dataset.palSw; persistBpPal(); drawPalette(); return; }
 
     if (e.target.closest('#pal-inject-guitar')) {
       const clause = buildGuitarClause(pal);
@@ -368,20 +471,8 @@ export function render(root, song, ctx) {
     }
 
     if (e.target.closest('#pal-apply-all')) {
-      const snap = snapshotState();
-      const built = applyPaletteToSong(song, pal);
-      setSlotInputs(built.slots);
-      setValues(built.style, built.exclude, {
-        palette: { ...pal },
-        slots: built.slots,
-        route: built.route,
-        settings: { ...song.settings, family: built.family },
-      });
-      drawPreview();
-      toast(t('Sonic blueprint applied to Style Box', 'تم تطبيق القالب الصوتي على صندوق الأسلوب'), 'ok', {
-        label: t('Undo', 'تراجع'),
-        onClick: () => restoreState(snap),
-      });
+      const proposals = compileBlueprintProposals(song, bp, pal);
+      applyProposalObj(proposals[0], t('Applied Proposal 1 to Style Box', 'تم تطبيق المقترح ١ على صندوق الأسلوب'));
     }
   });
 
@@ -442,14 +533,14 @@ export function render(root, song, ctx) {
       onClick: () => restoreState(snap),
     });
   }));
-  root.querySelector('#st-ai').addEventListener('click', () => openAiDraft(song, (res) => {
+  root.querySelector('#st-ai').addEventListener('click', () => openAiDraft(song, (picked) => {
     const snap = snapshotState();
-    setValues(res.style, mergeExclude(exEl.value, splitExclude(res.exclude)));
-    if (res.slots) {
-      setSlotInputs(res.slots);
+    setValues(picked.style, mergeExclude(exEl.value, splitExclude(picked.exclude)));
+    if (picked.slots) {
+      setSlotInputs(picked.slots);
       drawPreview(); saveSlots();
     }
-    toast(t('AI draft applied', 'تم تطبيق المسودة'), 'ok', {
+    toast(t('AI calibrated proposal applied', 'تم تطبيق المقترح الذكي المعاير'), 'ok', {
       label: t('Undo', 'تراجع'),
       onClick: () => restoreState(snap),
     });
@@ -463,30 +554,50 @@ export function render(root, song, ctx) {
 function openAiDraft(song, onApply) {
   if (!ensureAiConfigured(aiReady)) return;
   let result = null;
+  let selectedIdx = 0;
   let reqCtrl = null;
   const dlg = openModal({
-    title: t('AI Style Box draft', 'مسودة صندوق الأسلوب بالذكاء'),
+    title: t('AI Studio Blueprint Architect · 3 Proposals', 'مهندس المخطط الذكي · ٣ مقترحات معايرة'),
     wide: true,
     body: `
       <div class="field"><label for="ai-idea">${t('Describe the song (any language)', 'صِف الأغنية (بأي لغة)')}</label>
-        <textarea class="textarea" id="ai-idea" rows="4" dir="auto" placeholder="${t('e.g. A late-night Kuwaiti or Egyptian love song, intimate close-miked vocal, jazzy piano and a violin solo in the middle…', 'مثلاً: أغنية حب كويتية أو مصرية ليلية، صوت حميمي قريب، بيانو جازي وصولو كمان في المنتصف…')}">${esc(song.notes || '')}</textarea></div>
+        <textarea class="textarea" id="ai-idea" rows="3" dir="auto" placeholder="${t('e.g. A late-night Kuwaiti or Egyptian love song, intimate close-miked vocal, Rhodes chords and a violin turnaround…', 'مثلاً: أغنية حب كويتية أو مصرية ليلية، صوت حميمي قريب، كوردات رودز وكمان في الفواصل…')}">${esc(song.notes || '')}</textarea></div>
       <div id="ai-out"></div>`,
     actions: [
       { label: t('Close', 'إغلاق') },
-      { label: `${t('Generate', 'توليد')}`, kind: 'btn-ghost', onClick: async (d) => {
+      { label: `${t('Generate 3 proposals', 'توليد ٣ مقترحات')}`, kind: 'btn-ghost', onClick: async (d) => {
         const out = d.querySelector('#ai-out');
         const idea = d.querySelector('#ai-idea').value.trim();
         if (!idea) { toast(t('Describe the song first', 'صِف الأغنية أولاً'), 'err'); return true; }
         reqCtrl?.abort();
         reqCtrl = new AbortController();
-        out.innerHTML = `<div class="row ai-wait"><span class="spinner"></span><span class="muted">${t('Drafting with Gemini…', 'جارٍ الكتابة عبر Gemini…')}</span></div>`;
+        out.innerHTML = `<div class="row ai-wait"><span class="spinner"></span><span class="muted">${t('Architecting 3 calibrated proposals with Gemini…', 'جارٍ هندسة ٣ مقترحات معايرة عبر Gemini…')}</span></div>`;
         try {
           result = await draftStyle({ idea, route: song.route, voiceAttached: song.voiceAttached, instrumental: song.instrumental, karaoke: song.karaoke, signal: reqCtrl.signal });
-          const res = analyzeStyle(result.style, result.exclude, styleLintCtx(song));
-          out.innerHTML = `
-            <div class="copy-block"><div class="copy-head"><span class="eyebrow">Style · ${num(result.style.length)} · ${t('score', 'النتيجة')} ${num(res.score)}</span></div><pre>${esc(result.style)}</pre></div>
-            <div class="copy-block"><div class="copy-head"><span class="eyebrow">Exclude Styles</span></div><pre>${esc(result.exclude)}</pre></div>
-            ${result.rationale ? `<p class="muted small">${esc(result.rationale)}</p>` : ''}`;
+          const props = Array.isArray(result.proposals) && result.proposals.length
+            ? result.proposals
+            : [{ title: 'Proposal 1', style: result.style, exclude: result.exclude }];
+          selectedIdx = 0;
+          const renderProps = () => {
+            out.innerHTML = `
+              <div class="stack-sm">
+                ${props.map((pr, idx) => {
+                  const res = analyzeStyle(pr.style, pr.exclude, styleLintCtx(song));
+                  return `<button type="button" class="pal-tile ${selectedIdx === idx ? 'on' : ''}" data-ai-prop="${idx}" id="ai-prop-${idx}">
+                    <span class="pal-tile-top"><strong>${esc(pr.title || `Proposal ${idx + 1}`)}</strong><span class="badge badge-green">${num(pr.style.length)} chars · ${t('Score', 'النتيجة')} ${num(res.score)}</span></span>
+                    <small class="mono" dir="ltr">${esc(pr.style)}</small>
+                  </button>`;
+                }).join('')}
+              </div>
+              ${result.rationale ? `<p class="muted small">${esc(result.rationale)}</p>` : ''}`;
+          };
+          renderProps();
+          out.onclick = (ev) => {
+            const b = ev.target.closest('[data-ai-prop]');
+            if (!b) return;
+            selectedIdx = Number(b.dataset.aiProp);
+            renderProps();
+          };
           d.querySelector('#modal-action-2')?.removeAttribute('disabled');
         } catch (err) {
           if (err.name === 'AbortError') return true;
@@ -494,7 +605,12 @@ function openAiDraft(song, onApply) {
         }
         return true;
       } },
-      { label: t('Apply', 'تطبيق'), kind: 'btn-primary', onClick: () => { if (result) onApply(result); else return true; } },
+      { label: t('Apply selected', 'تطبيق المختار'), kind: 'btn-primary', onClick: () => {
+        if (!result) return true;
+        const props = Array.isArray(result.proposals) && result.proposals.length ? result.proposals : null;
+        const picked = props ? props[selectedIdx] || props[0] : result;
+        onApply({ style: picked.style, exclude: picked.exclude || result.exclude, slots: selectedIdx === 0 ? result.slots : null });
+      } },
     ],
     onMount: (d) => d.querySelector('#modal-action-2')?.setAttribute('disabled', ''),
   });

@@ -4,6 +4,7 @@ import { LIMITS } from './knowledge.js';
 const AR_LETTER = /[\u0621-\u064A]/g;
 const AR_HARAKAT = /[\u064B-\u0652]/g; // tanween, fatha, damma, kasra, shadda, sukun
 const AR_SELECTIVE = /[\u0651\u0652]/g; // shadda + sukun (allowed / encouraged)
+const AR_VOWEL_STRETCH_RE = /([اأإآويى])\1{2,}/gu;
 const DIRECTIVE_WORDS = ['whisper', 'whispered', 'softly', 'spoken', 'echo', 'ad-lib', 'adlib', 'harmony', 'harmonies', 'snare', 'guitar', 'drum', 'fade', 'vocal', 'instrumental', 'chorus', 'verse', 'machine-gun', 'piano', 'beat', 'bridge', 'intro', 'outro', 'silence', 'repeat'];
 const BREAK_RE = /^\[\s*(instrumental|solo|break|interlude|guitar solo|violin solo|sax solo|drop)/i;
 
@@ -51,12 +52,21 @@ function lintSungLines(sung, sections, add) {
   let digitLines = 0;
   let commaEnd = 0;
   let parenDirective = 0;
+  let stretchLines = 0;
   sung.forEach(({ l, i }) => {
     const parens = l.match(/\(([^)]*)\)/g) || [];
     parens.forEach((p) => {
       if (DIRECTIVE_WORDS.some((w) => new RegExp(`\\b${w}`, 'i').test(p))) { parenDirective++; if (parenDirective <= 3) add('error', 'paren', `Line ${i + 1}: ${p} will be sung literally — put directions in [ ] only.`, `السطر ${i + 1}: ${p} سيُغنّى حرفياً — ضع التوجيهات داخل [ ] فقط.`, i); }
     });
     if (/[0-9\u0660-\u0669\u06F0-\u06F9]/.test(l)) { digitLines++; if (digitLines <= 3) add('warn', 'digits', `Line ${i + 1}: spell numbers out in letters (e.g. “twenty-four seven”, «ميت»).`, `السطر ${i + 1}: اكتب الأرقام بالحروف (مثل twenty-four seven و«ميت»).`, i); }
+    if (AR_VOWEL_STRETCH_RE.test(l)) {
+      AR_VOWEL_STRETCH_RE.lastIndex = 0;
+      stretchLines++;
+      if (stretchLines <= 3) {
+        const sample = (l.match(/[\u0621-\u0652]*([اأإآويى])\1{2,}[\u0621-\u0652]*/u) || [''])[0];
+        add('warn', 'ar-stretch', `Line ${i + 1}: stretched Arabic root vowels (${sample}) distort phoneme alignment — keep natural spelling.`, `السطر ${i + 1}: مطّ حروف المد العربية (${sample}) يشوّه محاذاة الفونيمات — اكتب الكلمة طبيعياً.`, i);
+      }
+    }
     if (/,\s*$|،\s*$/.test(l)) commaEnd++;
     const caps = (l.match(/\b[A-Z]{3,}\b/g) || []).filter((w) => !['MC', 'DJ'].includes(w));
     capsHits += caps.length;
@@ -67,6 +77,7 @@ function lintSungLines(sung, sections, add) {
   });
   if (parenDirective > 3) add('error', 'paren-more', `${parenDirective - 3} more parenthetical directions will be sung.`, `${parenDirective - 3} توجيهات أخرى بين أقواس هلالية ستُغنّى.`);
   if (digitLines > 3) add('warn', 'digits-more', `${digitLines} lines contain digits.`, `${digitLines} أسطر تحتوي أرقاماً.`);
+  if (stretchLines > 3) add('warn', 'ar-stretch-more', `${stretchLines} lines contain stretched Arabic vowels.`, `${stretchLines} أسطر تحتوي مطّاً لحروف المد العربية.`);
   if (commaEnd) add('warn', 'comma-end', `${commaEnd} line(s) end with a comma — that causes stuttering. End with nothing, a period or an ellipsis.`, `${commaEnd} سطر ينتهي بفاصلة — يسبب تلعثماً. اختم بلا شيء أو بنقطة أو بنقاط.`);
   if (capsHits > 3 * Math.max(1, sections.length)) add('warn', 'caps', `${capsHits} ALL-CAPS words — keep 1–3 per section or the loudness flattens.`, `${capsHits} كلمة بأحرف كبيرة — أبقِ ١–٣ لكل قسم وإلا تسطحت الجهارة.`);
   if (arabiziLines) add('warn', 'arabizi', `${arabiziLines} line(s) in Arabizi (e.g. “3nek”) — the engine splits them into English phonemes. Write Arabic in Arabic script.`, `${arabiziLines} سطر بالعربيزي (مثل 3nek) — يفككها المحرك إلى فونيمات إنجليزية. اكتب العربية بالخط العربي.`);
@@ -199,8 +210,8 @@ export function analyzeLyrics(text, ctx = {}) {
 
   // Duet blocks
   if (ctx.duet) {
-    const voiceTags = tags.filter((t) => /male vocal|female vocal|duet vocals/i.test(t));
-    if (!voiceTags.length) add('warn', 'duet-tags', 'Duet: tag lyric blocks with [Male Vocal], [Female Vocal] and [Duet Vocals] at natural phrase boundaries.', 'ثنائي: خصص الكتل بوسوم [Male Vocal] و[Female Vocal] و[Duet Vocals] عند حدود الجمل.');
+    const voiceTags = tags.filter((t) => /lead vocal|harmony vocal|voice [ab12]|duet vocals|male vocal|female vocal/i.test(t));
+    if (!voiceTags.length) add('warn', 'duet-tags', 'Duet: tag lyric blocks with [Lead Vocal], [Harmony Vocal] and [Duet Vocals] at natural phrase boundaries.', 'ثنائي: خصص الكتل بوسوم [Lead Vocal] و[Harmony Vocal] و[Duet Vocals] عند حدود الجمل.');
     let prev = '';
     let dup = 0;
     voiceTags.forEach((t) => { const k = t.toLowerCase(); if (k === prev) dup++; prev = k; });
@@ -226,4 +237,8 @@ export function ensureEnd(text) {
 export function stripFullTashkeel(text) {
   // keep shadda (0651) and sukun (0652), drop the rest of the harakat
   return text.replace(/[\u064B-\u0650]/g, '');
+}
+
+export function collapseArabicStretch(text) {
+  return (text || '').split('\n').map((l) => (isTag(l.trim()) ? l : l.replace(/([اأإآويى])\1{2,}/gu, '$1'))).join('\n');
 }

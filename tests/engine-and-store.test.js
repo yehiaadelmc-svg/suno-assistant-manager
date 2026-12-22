@@ -281,3 +281,127 @@ test('store CRUD, take billing, and backup roundtrip preserve songs and omit API
   assert.equal(store.getState().ledger[0].songId, impSong.id);
   assert.equal(store.getAiKey(), 'AIzaRememberedTestKey');
 });
+
+test('calibrated taxonomy v2.0: every option token has 0 forbidden terms and all 8 Quick Studio Cores compile 3 high-scoring proposals', async () => {
+  const tax = await import('../src/engine/taxonomy.js');
+
+  const allTokens = [
+    ...tax.TAXONOMY_GENRES,
+    ...Object.values(tax.SUBGENRES_MAP).flat(),
+    ...tax.VOCAL_DIALECT_CONTEXTS.map((d) => d.slot4Token).filter(Boolean),
+    ...tax.MOOD_OPTIONS,
+    ...tax.PERCEIVED_PULSES.map((p) => p.prose),
+    ...Object.values(tax.ENERGY_ARC_PROSE).map((e) => e.prose),
+    ...tax.INSTRUMENT_OPTIONS,
+    ...tax.PRODUCTION_STYLES,
+    ...tax.MIX_MASTER_OPTIONS,
+    ...Object.values(tax.ADAPTIVE_SPECTRAL_CLAUSES).map((p) => p.clause),
+    ...tax.DRUM_DESIGNS,
+    ...tax.GROOVE_FEELS,
+    ...tax.BASS_LOW_END,
+    ...tax.SYNTH_KEYS_TEXTURES,
+    ...tax.HARMONY_COLORS_SAFE,
+    ...tax.ARRANGEMENT_FORMS,
+    ...tax.EAR_CANDY_OPTIONS,
+    ...tax.SPACE_DELAY_REVERB,
+    ...tax.VOCAL_TYPES.map((v) => v.token).filter(Boolean),
+    ...tax.VOCAL_CHARACTERS,
+    ...tax.VOCAL_EFFECTS,
+  ];
+
+  for (const tok of allTokens) {
+    const r = analyzeStyle(tok, '');
+    assert.equal(r.metrics.forbiddenCount, 0, `Taxonomy token "${tok}" triggered forbidden rule: ${r.findings.filter((f) => f.id.startsWith('forbidden-')).map((f) => f.msg.en).join('; ')}`);
+    assert.ok(!r.findings.some((f) => f.id === 'vague'), `Taxonomy token "${tok}" triggered vague word warning`);
+  }
+
+  assert.equal(tax.QUICK_STUDIO_CORES.length, 8);
+  for (const core of tax.QUICK_STUDIO_CORES) {
+    const song = store.newSong({ title: core.id, language: 'ar-eg', route: core.route });
+    const proposals = tax.compileBlueprintProposals(song, { ...core.blueprint, coreId: core.id, mixProfile: core.mixProfile }, core.palette);
+    assert.equal(proposals.length, 3, `Core ${core.id} must emit 3 proposals`);
+    const uniqueStyles = new Set(proposals.map((p) => p.style));
+    assert.equal(uniqueStyles.size, 3, `Core ${core.id} proposals must be distinct`);
+
+    for (const prop of proposals) {
+      const res = analyzeStyle(prop.style, prop.exclude, { route: prop.route, voiceAttached: false, instrumental: false, karaoke: false });
+      const errs = res.findings.filter((f) => f.level === 'error');
+      assert.equal(res.metrics.forbiddenCount, 0, `${core.id}/${prop.id} had forbidden terms`);
+      assert.equal(errs.length, 0, `${core.id}/${prop.id} had errors: ${errs.map((e) => `${e.id}: ${e.msg.en}`).join(' | ')}`);
+      assert.ok(prop.style.length >= 350 && prop.style.length <= 650, `${core.id}/${prop.id} length ${prop.style.length} outside 350–650`);
+      assert.match(prop.style, /Egyptian Arabic phrasing/, `${core.id}/${prop.id} must preserve Slot-4 dialect phrasing`);
+      assert.ok(res.score >= 92, `${core.id}/${prop.id} scored ${res.score} (${res.findings.filter((f) => f.level !== 'pass').map((f) => f.id).join(', ')})`);
+    }
+  }
+
+  // Minus-one (-1) blueprint compilation bans melodic solo leads automatically
+  const minusSong = store.newSong({ title: 'Minus One', karaoke: true });
+  const minusProps = tax.compileBlueprintProposals(
+    minusSong,
+    { genre: 'R&B', subgenre: 'Late-90s Neo-Soul', goal: 'Pure -1 Backing Track (Minus-One)', instruments: ['Solo Violin (Portamento)', 'Saxophone', 'Rhodes'] },
+    { guitarKind: 'clean-strat', guitarStyle: 'percussive-jazz', guitarWhere: 'bed', stringSection: 'chamber', stringStyle: 'legato-swells', stringWhere: 'chorus-lift' },
+  );
+  assert.equal(minusProps.length, 3);
+  for (const mp of minusProps) {
+    assert.ok(!/solo violin|saxophone/i.test(mp.style), 'Minus-one compiler must filter banned melodic leads');
+    const r = analyzeStyle(mp.style, mp.exclude, { route: mp.route, karaoke: true, instrumental: true });
+    assert.equal(r.findings.filter((f) => f.level === 'error').length, 0);
+    assert.ok(r.score >= 90, `Minus-one proposal scored ${r.score}: ${r.findings.map((f) => f.id).join(', ')}`);
+  }
+});
+
+test('calibrated v2.0 guardrails: banned street genres, standalone scales/maqam, live studio auto-replacements, S1–S10 matrix, 11 structures, and Arabic vowel stretch fixer', async () => {
+  const { SETTINGS_MATRIX, SONG_STRUCTURES, buildStructureSkeleton } = await import('../src/engine/taxonomy.js');
+  const { scenarioToSettingsPatch } = await import('../src/engine/advisor.js');
+  const { collapseArabicStretch } = await import('../src/engine/lyricsLint.js');
+
+  const dirtyV2 = 'Mahraganat and shaabi and shailat groove in Phrygian maqam, 432Hz [Is_MAX_MODE: MAX], live band with live drums, live strings, live brass and live recording.';
+  const before = analyzeStyle(dirtyV2, '');
+  const bIds = new Set(before.findings.map((f) => f.id));
+  assert.ok(bIds.has('forbidden-genre'));
+  assert.ok(bIds.has('forbidden-key'));
+  assert.ok(bIds.has('forbidden-live'));
+  assert.ok(bIds.has('fake-codes'));
+  assert.ok(bIds.has('dsp'));
+
+  const cleaned = scrubForbiddenStyle(dirtyV2);
+  const after = analyzeStyle(cleaned, '');
+  assert.equal(after.metrics.forbiddenCount, 0);
+  assert.match(cleaned, /acoustic studio band/i);
+  assert.match(cleaned, /tight acoustic studio drum kit/i);
+  assert.match(cleaned, /unison studio string section/i);
+  assert.match(cleaned, /tight studio horn section/i);
+  assert.match(cleaned, /natural studio room tracking/i);
+
+  // S1–S10 Settings Matrix + S2 Cover Fidelity drag warning
+  assert.equal(SETTINGS_MATRIX.length, 10);
+  for (const sc of SETTINGS_MATRIX) {
+    const patch = scenarioToSettingsPatch(sc.id, 3.5);
+    assert.equal(patch.variety, 0, `${sc.id} must lock Variety to Off (0)`);
+  }
+  const s1Patch = scenarioToSettingsPatch('S1_TEXT_BLUEPRINT', 3.5);
+  assert.equal(s1Patch.duration, '3:45'); // 3:30 + 15s tight buffer
+
+  const s2Warn = analyzeStyle('Late-90s neo-soul ballad, close-miked lead vocal; unhurried adagio sway; felt piano; vocal way up front, clear air.', '', { scenario: 'S2_COVER_FIDELITY' });
+  assert.ok(s2Warn.findings.some((f) => f.id === 'cover-drag'));
+  const s2SetWarn = lintSettings({ style: 'unhurried sway', settings: { scenario: 'S2_COVER_FIDELITY', model: 'v6', variety: 0, maxMode: true } });
+  assert.ok(s2SetWarn.some((f) => f.id === 'set-s2-drag'));
+
+  // 11 Song Structures -> valid compound Lyrics Box skeletons
+  assert.equal(SONG_STRUCTURES.length, 11);
+  for (const st of SONG_STRUCTURES) {
+    const skel = buildStructureSkeleton(st.id, { guitarKind: 'nylon', stringSection: 'chamber' }, { instrumental: true });
+    const lyRes = analyzeLyrics(skel, { instrumental: true });
+    assert.ok(lyRes.findings.some((f) => f.id === 'end-ok'), `Structure ${st.id} skeleton missing [End]`);
+    assert.ok(!lyRes.findings.some((f) => f.id === 'tag-budget'), `Structure ${st.id} skeleton exceeded tag budget`);
+  }
+
+  // Arabic root-vowel stretching detection & collapse fixer
+  const stretched = '[Verse 1 | Felt Piano | Close Vocal]\nياااا حبيييبي تعال\nروووحي معاك\n\n[End]';
+  const stRes = analyzeLyrics(stretched, { mode: 'ballad' });
+  assert.ok(stRes.findings.some((f) => f.id === 'ar-stretch'));
+  const collapsed = collapseArabicStretch(stretched);
+  assert.match(collapsed, /يا حبيبي تعال/);
+  assert.match(collapsed, /روحي معاك/);
+  assert.ok(!analyzeLyrics(collapsed, { mode: 'ballad' }).findings.some((f) => f.id === 'ar-stretch'));
+});

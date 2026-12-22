@@ -13,7 +13,7 @@ export const MODELS = {
   'v6-wild': {
     id: 'v6-wild', name: 'v6-wild', codename: 'chirp-hawk-wild',
     role: { en: 'High-entropy explorer, organic textures', ar: 'مستكشف عالي الإنتروبيا بخامات عضوية' },
-    best: { en: 'Rock, metal, raw soul, acoustic Gulf ballads, electro-swing, afro-futurist hybrids.', ar: 'الروك، الميتال، السول الخام، البالاد الخليجي الأكوستيك، الإلكترو-سوينغ والهجين.' },
+    best: { en: 'Rock, metal, raw soul, acoustic Khaleeji ballads, electro-swing, afro-futurist hybrids.', ar: 'الروك، الميتال، السول الخام، البالاد الخليجي الأكوستيك، الإلكترو-سوينغ والهجين.' },
     watch: { en: 'Wildly variable length (~50s → ~7min); lock Custom Duration + [End].', ar: 'مدة متقلبة بشدة (~50 ثانية إلى ~7 دقائق)؛ اقفل Custom Duration ووسم [End].' },
     varietyDefault: 'Off (0)',
   },
@@ -53,7 +53,7 @@ export const PLANS = {
 export const LOW_LOAD_UTC = { start: 6, end: 11 };
 
 export const LIMITS = {
-  styleMax: 1000, styleMin: 385, styleIdeal: 650, styleFloor: 120, excludeMax: 1000,
+  styleMax: 999, styleMin: 350, styleIdeal: 650, styleFloor: 120, excludeMax: 1000,
   lyricsMax: 5000, wordsMin: 220, wordsMax: 400, hiphopMin: 400, hiphopMax: 600,
 };
 
@@ -63,7 +63,7 @@ export const PIPELINE = [
   { id: 'tags', title: { en: 'Compound meta-tags', ar: 'زرع وسوم الميتا المركبة' },
     body: { en: 'One English header per section: [Section | Groove & Scoped Players | Vocal Delivery] — max 3 cues, under 10 words. Solo before 75%. Close with [Outro …] then [End].', ar: 'وسم إنجليزي مركب قبل كل قسم: [Section | Groove & Players | Vocal Delivery] بحد أقصى ٣ مؤشرات وأقل من ١٠ كلمات. الصولو قبل ٧٥٪، والختام بـ [Outro …] ثم [End].' } },
   { id: 'style', title: { en: 'Style Box brief & Exclude Styles', ar: 'تركيب صندوق الأسلوب وعزل الاستبعادات' },
-    body: { en: '385–650 characters across the six slots, separated by semicolons. Apply the Genre-Slot Firewall when needed, append the v6 spectral clause, move every negation into Exclude Styles as bare nouns.', ar: '٣٨٥–٦٥٠ حرفاً عبر الخانات الست مفصولة بـ ; مع جدار العزل الثقافي عند الحاجة، وجملة التعويض الطيفي لـ v6، ونقل كل المنفيات إلى Exclude Styles كأسماء مجردة.' } },
+    body: { en: '350–650 characters across the six slots, separated by semicolons. Apply the Genre-Slot Firewall when needed, append the adaptive v6 spectral clause, move every negation into Exclude Styles as bare nouns.', ar: '٣٥٠–٦٥٠ حرفاً عبر الخانات الست مفصولة بـ ; مع جدار العزل الثقافي عند الحاجة، وجملة التعويض الطيفي التكيفية لـ v6، ونقل كل المنفيات إلى Exclude Styles كأسماء مجردة.' } },
   { id: 'mini', title: { en: 'Quick prosody pass on v6-mini', ar: 'فحص الوزن السريع على v6-mini' },
     body: { en: 'Two-sentence brief, Max Mode Off — check phrasing and pronunciation before spending on a full render.', ar: 'موجز من جملتين وMax Mode مغلق — تحقق من التقطيع والنطق قبل صرف الأرصدة على التوليد الكامل.' } },
   { id: 'route', title: { en: 'Route the model & lock Variety', ar: 'توجيه النموذج وقفل بوابة Variety' },
