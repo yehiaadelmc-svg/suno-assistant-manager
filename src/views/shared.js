@@ -9,6 +9,9 @@ import {
   DEFAULT_PALETTE, GENRE_GROUPS, GENRE_PRESETS,
   GUITAR_KINDS, GUITAR_STYLES, STRING_SECTIONS, STRING_STYLES,
 } from '../engine/palettes.js';
+import {
+  QUICK_STUDIO_CORES, ADAPTIVE_SPECTRAL_CLAUSES, buildQuickCoreSongInit,
+} from '../engine/taxonomy.js';
 
 export const LANGS = [
   { id: 'ar-eg', en: 'Egyptian Arabic', ar: 'مصري' },
@@ -94,8 +97,21 @@ export function counts(findings) {
   return findings.reduce((acc, f) => { acc[f.level] = (acc[f.level] || 0) + 1; return acc; }, {});
 }
 
+export function launchQuickCoreSong(coreId, language = 'ar-eg') {
+  const core = QUICK_STUDIO_CORES.find((c) => c.id === coreId);
+  if (!core) return null;
+  const init = buildQuickCoreSongInit(core.id, language, {
+    title: L(core.label).split('+')[0].trim(),
+  });
+  const song = createSong(init);
+  toast(t(`Created calibrated song: ${L(core.label)}`, `تم إنشاء أغنية معايرة: ${L(core.label)}`));
+  location.hash = `#/song/${song.id}/style`;
+  return song;
+}
+
 export function openNewSongModal(prefill = {}) {
   const initPal = { ...DEFAULT_PALETTE, ...(prefill.palette || {}) };
+  const initCore = prefill.coreId || '';
   const hasLibPrompt = Boolean(prefill.style);
   const genreGroupsHtml = GENRE_GROUPS.filter((g) => g.id !== 'all').map((grp) => {
     const opts = GENRE_PRESETS.filter((p) => p.group === grp.id)
@@ -115,15 +131,24 @@ export function openNewSongModal(prefill = {}) {
 
     <div class="ns-palette">
       <div class="ns-palette-head">
-        <span class="label">${icon('sliders')}${t('Sonic blueprint (optional starter)', 'القالب الصوتي (اختياري للبداية السريعة)')}</span>
-        <small class="faint">${hasLibPrompt ? t('Library prompt attached — or pick a blueprint to override', 'أمر مكتبة مرفق — أو اختر قالباً لاستبداله') : t('Auto-builds a v6 Style Box & Exclude Styles', 'يبني صندوق أسلوب واستبعادات جاهزة لـ v6')}</small>
+        <span class="label">${icon('bolt')}${t('Studio Blueprint Architect · v2.0 Starter', 'مهندس المخطط الاستوديوي · بداية سريعة v2.0')}</span>
+        <small class="faint">${hasLibPrompt ? t('Library prompt attached — or pick a core/blueprint to override', 'أمر مكتبة مرفق — أو اختر نواة لاستبداله') : t('Auto-builds 3 calibrated proposals + Exclude Firewall', 'يبني ٣ مقترحات معايرة + جدار الاستبعادات')}</small>
       </div>
-      <div class="field">
-        <label for="ns-genre">${t('Genre blueprint', 'قالب النوع الموسيقي')}</label>
-        <select class="select" id="ns-genre">
-          <option value="">${hasLibPrompt ? t('Keep selected library prompt', 'الاحتفاظ بأمر المكتبة المختار') : t('Custom / write from scratch', 'مخصص / كتابة يدوية')}</option>
-          ${genreGroupsHtml}
-        </select>
+      <div class="grid-2">
+        <div class="field">
+          <label for="ns-core">${t('Quick Studio Core (v2.0 Calibrated)', 'نواة استوديو سريعة (معايرة v2.0)')}</label>
+          <select class="select" id="ns-core">
+            <option value="">${t('None / use Genre Blueprint or custom', 'بدون / استخدم قالب نوع أو مخصص')}</option>
+            ${QUICK_STUDIO_CORES.map((c) => `<option value="${c.id}" ${initCore === c.id ? 'selected' : ''}>${esc(L(c.label))} (${c.model} · ${ADAPTIVE_SPECTRAL_CLAUSES[c.mixProfile]?.short || 'A'})</option>`).join('')}
+          </select>
+        </div>
+        <div class="field">
+          <label for="ns-genre">${t('Or Classic Genre Blueprint (16)', 'أو قالب النوع الكلاسيكي (١٦)')}</label>
+          <select class="select" id="ns-genre">
+            <option value="">${hasLibPrompt ? t('Keep selected library prompt', 'الاحتفاظ بأمر المكتبة المختار') : t('Custom / write from scratch', 'مخصص / كتابة يدوية')}</option>
+            ${genreGroupsHtml}
+          </select>
+        </div>
       </div>
       <div class="grid-2">
         <div class="field">
@@ -166,6 +191,34 @@ export function openNewSongModal(prefill = {}) {
       {
         label: `${t('Create song', 'إنشاء الأغنية')}`, kind: 'btn-primary', onClick: (dlg) => {
           const q = (s) => dlg.querySelector(s);
+          const pickedCoreId = q('#ns-core').value;
+          const langVal = q('#ns-lang').value;
+          const flags = {
+            voiceAttached: q('#ns-voice').checked,
+            duet: q('#ns-duet').checked,
+            instrumental: q('#ns-inst').checked,
+            karaoke: q('#ns-kara').checked,
+          };
+
+          if (pickedCoreId) {
+            const core = QUICK_STUDIO_CORES.find((c) => c.id === pickedCoreId);
+            const init = buildQuickCoreSongInit(pickedCoreId, langVal, {
+              ...flags,
+              mode: q('#ns-mode').value,
+              title: q('#ns-title').value.trim() || (core ? L(core.label).split('+')[0].trim() : t('Untitled song', 'أغنية بلا عنوان')),
+              palette: {
+                ...(core?.palette || {}),
+                guitarKind: q('#ns-guitar-kind').value,
+                guitarStyle: q('#ns-guitar-style').value,
+                stringSection: q('#ns-string-sec').value,
+                stringStyle: q('#ns-string-style').value,
+              },
+            });
+            const song = createSong(init);
+            location.hash = `#/song/${song.id}/style`;
+            return;
+          }
+
           const genre = q('#ns-genre').value;
           const preset = GENRE_PRESETS.find((p) => p.id === genre);
           const guitarKind = q('#ns-guitar-kind').value;
@@ -186,13 +239,10 @@ export function openNewSongModal(prefill = {}) {
           const song = createSong({
             ...nextPrefill,
             title: q('#ns-title').value.trim() || (preset ? L(preset.name) : t('Untitled song', 'أغنية بلا عنوان')),
-            language: q('#ns-lang').value,
+            language: langVal,
             mode: q('#ns-mode').value,
             route: dlg.querySelector('input[name="ns-route"]:checked')?.value || 'general',
-            voiceAttached: q('#ns-voice').checked,
-            duet: q('#ns-duet').checked,
-            instrumental: q('#ns-inst').checked,
-            karaoke: q('#ns-kara').checked,
+            ...flags,
             palette,
             applyPalette: wantsBlueprint && !nextPrefill.style,
           });
@@ -209,9 +259,24 @@ export function openNewSongModal(prefill = {}) {
       q('#ns-lang').addEventListener('change', () => { langTouched = true; });
       q('#ns-guitar-kind').addEventListener('change', syncDisabled);
       q('#ns-string-sec').addEventListener('change', syncDisabled);
+      q('#ns-core').addEventListener('change', (e) => {
+        const core = QUICK_STUDIO_CORES.find((c) => c.id === e.target.value);
+        if (!core) return;
+        q('#ns-genre').value = '';
+        const routeRadio = q(`#ns-route-${core.route || 'firewall'}`);
+        if (routeRadio) routeRadio.checked = true;
+        if (core.palette) {
+          q('#ns-guitar-kind').value = core.palette.guitarKind;
+          q('#ns-guitar-style').value = core.palette.guitarStyle;
+          q('#ns-string-sec').value = core.palette.stringSection;
+          q('#ns-string-style').value = core.palette.stringStyle;
+        }
+        syncDisabled();
+      });
       q('#ns-genre').addEventListener('change', (e) => {
         const preset = GENRE_PRESETS.find((p) => p.id === e.target.value);
         if (!preset) return;
+        q('#ns-core').value = '';
         const routeRadio = q(`#ns-route-${preset.route}`);
         if (routeRadio) routeRadio.checked = true;
         q('#ns-guitar-kind').value = preset.defaults.guitarKind;

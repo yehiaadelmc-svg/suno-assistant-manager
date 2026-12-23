@@ -1,9 +1,12 @@
 import { getState, budgetSummary, songProgress } from '../store.js';
 import { t, num, relTime, L, locale } from '../i18n.js';
 import { esc, icon, copyText } from '../ui.js';
-import { openNewSongModal, getActiveSongs, songScores, scoreRing, nextStepFor, label, LANGS } from './shared.js';
+import {
+  openNewSongModal, launchQuickCoreSong, getActiveSongs, songScores, scoreRing, nextStepFor, label, LANGS,
+} from './shared.js';
 import { nextLowLoad } from '../engine/advisor.js';
 import { PIPELINE } from '../engine/knowledge.js';
+import { QUICK_STUDIO_CORES, ADAPTIVE_SPECTRAL_CLAUSES, SETTINGS_MATRIX } from '../engine/taxonomy.js';
 import { loadLibrary, promptOfTheDay, routeForPrompt, flagsForPrompt } from '../data/library.js';
 
 export function render(root) {
@@ -15,17 +18,22 @@ export function render(root) {
   const fmtT = (d) => d.toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
   const hour = new Date().getHours();
   const greet = hour < 12 ? t('Good morning', 'صباح الخير') : hour < 18 ? t('Good afternoon', 'مساء الخير') : t('Good evening', 'مساء النور');
+  const firstSong = songs[0];
+  let coreLang = firstSong?.language || 'ar-eg';
 
   root.innerHTML = `
   <section class="view home">
     <header class="hero">
       <div class="hero-media" aria-hidden="true"></div>
       <div class="hero-copy">
-        <p class="eyebrow">${greet}${s.settings.handle ? `, ${esc(s.settings.handle)}` : ''} · ${t('Suno v6 production desk', 'مكتب إنتاج Suno v6')}</p>
+        <p class="eyebrow">${greet}${s.settings.handle ? `, ${esc(s.settings.handle)}` : ''} · ${t('Suno v6 production desk', 'مكتب إنتاج Suno v6')} <span class="badge badge-amber" dir="ltr">v2.0 Calibrated</span></p>
         <h1>Suno Assistant Manager</h1>
-        <p class="lede">${t('Engineer the Style Box, lint lyrics and meta-tags, route v6 / v6-wild settings, log every take and protect your credits — one closed loop from idea to master.', 'هندس صندوق الأسلوب، وافحص الكلمات ووسوم الميتا، ووجّه إعدادات v6 وv6-wild، وسجّل كل نسخة واحمِ أرصدتك — حلقة مغلقة واحدة من الفكرة إلى الماستر.')}</p>
+        <p class="lede">${t('Architect calibrated 350–650 char Style Boxes with 8 Quick Studio Cores, Guitars & Strings rigs, 3 instant studio proposals, S1–S10 Settings Matrix, and zero forbidden tokens.', 'هندس صناديق أسلوب معايرة (٣٥٠–٦٥٠ حرفاً) عبر ٨ أنوية استوديو سريعة، والجيتار والوتريات، و٣ مقترحات فورية، ومصفوفة إعدادات S1–S10، وخلو تام من المحظورات.')}</p>
         <div class="row hero-actions">
           <button class="btn btn-primary" id="home-new-song" type="button">${icon('plus')}${t('New song', 'أغنية جديدة')}</button>
+          ${firstSong
+            ? `<a class="btn" href="#/song/${esc(firstSong.id)}/style" id="home-open-architect">${icon('bolt')}${t('Studio Blueprint Architect', 'مهندس المخطط الاستوديوي')}</a>`
+            : `<button class="btn" id="home-open-architect" type="button">${icon('bolt')}${t('Studio Blueprint Architect', 'مهندس المخطط الاستوديوي')}</button>`}
           <a class="btn btn-ghost" href="#/library" id="home-open-library">${icon('library')}${t('Browse 800 prompts', 'تصفح ٨٠٠ أمر')}</a>
         </div>
       </div>
@@ -37,6 +45,35 @@ export function render(root) {
       </dl>
     </header>
 
+    <section class="card home-cores-card" id="home-cores-card" aria-labelledby="cores-h">
+      <div class="card-head">
+        <div>
+          <h2 id="cores-h">${icon('bolt')}${t('Quick Studio Cores · 1-Click Calibrated v6 Rigs', 'أنوية الاستوديو السريعة · قوالب v6 معايرة بضغطة واحدة')}</h2>
+          <p class="card-sub">${t('Click any core to launch a calibrated song with 3 ready proposals, Guitar & Strings rig, Firewall excludes, and S1–S10 routing.', 'اضغط أي نواة لإنشاء أغنية معايرة مع ٣ مقترحات جاهزة، وإعداد الجيتار والوتريات، وجدار الاستبعادات، وتوجيه S1–S10.')}</p>
+        </div>
+        <div class="seg seg-sm" id="home-core-lang" role="group" aria-label="${t('Vocal dialect for quick core', 'لهجة الغناء للنواة السريعة')}">
+          ${LANGS.map((l) => `<button type="button" data-clang="${l.id}" id="home-clang-${l.id}" class="${coreLang === l.id ? 'on' : ''}">${esc(t(l.en.replace(' Arabic', ''), l.ar))}</button>`).join('')}
+        </div>
+      </div>
+      <div class="home-cores-grid" id="home-cores-grid">
+        ${QUICK_STUDIO_CORES.map((c) => {
+          const prof = ADAPTIVE_SPECTRAL_CLAUSES[c.mixProfile]?.short || 'Profile A';
+          const sc = SETTINGS_MATRIX.find((x) => x.id === c.scenario);
+          return `
+          <button type="button" class="pal-tile home-core-tile" data-launch-core="${c.id}" id="home-core-${c.id}">
+            <span class="pal-tile-top">
+              <strong dir="auto">${esc(L(c.label))}</strong>
+              <span class="bp-core-meta">
+                <span class="badge" dir="ltr">${esc(c.model)}</span>
+                <span class="badge badge-amber" dir="ltr">${esc(prof)}</span>
+              </span>
+            </span>
+            <small class="mono faint">${sc ? `<span dir="ltr">${esc(sc.code)}</span> · ` : ''}${t('Excludes', 'استبعاد')}: <span dir="ltr">${esc(c.exclude)}</span></small>
+          </button>`;
+        }).join('')}
+      </div>
+    </section>
+
     <div class="home-grid">
       <section class="card" aria-labelledby="continue-h">
         <div class="card-head">
@@ -46,16 +83,17 @@ export function render(root) {
         ${songs.length ? `<div class="song-rows">${songs.slice(0, 4).map((song) => {
           const sc = songScores(song);
           const p = songProgress(song);
-          return `<a class="song-row" href="#/song/${esc(song.id)}" id="home-song-${esc(song.id)}">
+          const mat = SETTINGS_MATRIX.find((x) => x.id === song.settings?.scenario);
+          return `<a class="song-row" href="#/song/${esc(song.id)}/style" id="home-song-${esc(song.id)}">
             <div class="song-row-main">
               <strong dir="auto">${esc(song.title || t('Untitled', 'بلا عنوان'))}</strong>
-              <span class="faint">${esc(label(LANGS, song.language))} · ${t('updated', 'آخر تعديل')} ${relTime(song.updatedAt)}</span>
+              <span class="faint">${esc(label(LANGS, song.language))}${mat ? ` · ${mat.code}` : ''} · ${t('updated', 'آخر تعديل')} ${relTime(song.updatedAt)}</span>
               <span class="next-step">${icon('arrow', 'flip-rtl')}${esc(nextStepFor(song))}</span>
             </div>
             <div class="song-row-scores">${scoreRing(sc.style, true, t('style', 'أسلوب'))}${song.instrumental ? '' : scoreRing(sc.lyrics, true, t('lyrics', 'كلمات'))}</div>
             <div class="song-row-progress"><div class="progress"><i style="width:${p.pct}%"></i></div><small class="faint">${num(p.done)}/10</small></div>
           </a>`;
-        }).join('')}</div>` : `<div class="empty">${icon('songs')}<p>${t('No songs yet. Start one from scratch or from a library prompt.', 'لا أغاني بعد. ابدأ من الصفر أو من أمر في المكتبة.')}</p></div>`}
+        }).join('')}</div>` : `<div class="empty">${icon('songs')}<p>${t('No songs yet. Pick a Quick Studio Core above or start from a library prompt.', 'لا أغاني بعد. اختر نواة استوديو سريعة بالأعلى أو ابدأ من المكتبة.')}</p></div>`}
       </section>
 
       <aside class="stack">
@@ -72,12 +110,27 @@ export function render(root) {
     </div>
 
     <section class="card loop-card" aria-labelledby="loop-h">
-      <div class="card-head"><div><h2 id="loop-h">${icon('layers')}${t('The closed loop', 'الحلقة المغلقة')}</h2><p class="card-sub">${t('Ten steps from idea to master. Each song tracks its own progress through them.', 'عشر خطوات من الفكرة إلى الماستر. كل أغنية تتبع تقدمها عبرها.')}</p></div></div>
+      <div class="card-head"><div><h2 id="loop-h">${icon('layers')}${t('The closed loop · Calibrated v2.0', 'الحلقة المغلقة · معايرة v2.0')}</h2><p class="card-sub">${t('Ten steps from idea to master. Strict 5-rule Forbidden Style Box guardrails enforced.', 'عشر خطوات من الفكرة إلى الماستر مع تطبيق صارم لحواجز المحظورات الخمسة.')}</p></div></div>
       <ol class="loop">${PIPELINE.map((p, i) => `<li><span class="loop-n">${num(i + 1)}</span><div><strong>${esc(L(p.title))}</strong><p>${esc(L(p.body))}</p></div></li>`).join('')}</ol>
     </section>
   </section>`;
 
   root.querySelector('#home-new-song').addEventListener('click', () => openNewSongModal());
+  const archBtn = root.querySelector('button#home-open-architect');
+  if (archBtn) archBtn.addEventListener('click', () => launchQuickCoreSong(QUICK_STUDIO_CORES[0].id, coreLang));
+
+  root.querySelector('#home-core-lang').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-clang]');
+    if (!b) return;
+    coreLang = b.dataset.clang;
+    root.querySelectorAll('#home-core-lang button').forEach((x) => x.classList.toggle('on', x === b));
+  });
+
+  root.querySelector('#home-cores-grid').addEventListener('click', (e) => {
+    const tile = e.target.closest('[data-launch-core]');
+    if (!tile) return;
+    launchQuickCoreSong(tile.dataset.launchCore, coreLang);
+  });
 
   let alive = true;
   loadLibrary().then((lib) => {

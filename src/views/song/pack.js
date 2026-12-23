@@ -2,12 +2,15 @@ import { patchSong } from '../../store.js';
 import { t, num } from '../../i18n.js';
 import { esc, icon, copyText, download } from '../../ui.js';
 import { MODELS, LIMITS, VARIETY_TIERS } from '../../engine/knowledge.js';
+import { SETTINGS_MATRIX } from '../../engine/taxonomy.js';
 import { songScores, counts, renderFindings, bindStyleFixes, label, LANGS, ROUTES } from '../shared.js';
 
 function settingsLines(song) {
   const s = song.settings;
+  const mat = SETTINGS_MATRIX.find((x) => x.id === s.scenario);
   return [
-    `Mode: Custom`,
+    mat ? `Scenario: ${mat.code} · ${mat.label.en}` : null,
+    `Mode: ${mat?.mode || 'Custom'}`,
     `Model: ${MODELS[s.model]?.name || s.model}`,
     `Variety: ${VARIETY_TIERS[Number(s.variety)]?.code || s.variety}`,
     `Max Mode: ${s.maxMode ? 'On' : 'Off'}`,

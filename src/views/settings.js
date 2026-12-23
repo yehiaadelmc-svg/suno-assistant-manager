@@ -68,14 +68,24 @@ export function render(root) {
       </section>
 
       <section class="card about" aria-labelledby="set-about">
-        <div class="card-head"><h2 id="set-about">${icon('info')}${t('About', 'حول التطبيق')}</h2></div>
-        <p class="muted">${t('Suno Assistant Manager turns the “Suno AI Song Creation Algorithm” guide and your two 400-prompt volumes into a working production desk: Style Box linting, compound-tag lyric checks, the settings advisor, a take log and a credit ledger.', 'يحوّل Suno Assistant Manager دليل «خوارزمية إنشاء الأغاني في Suno» ومجلدي الـ٤٠٠ أمر إلى مكتب إنتاج عملي: فحص صندوق الأسلوب، وفحص الكلمات بالوسوم المركبة، ومستشار الإعدادات، وسجل النسخ والأرصدة.')}</p>
+        <div class="card-head">
+          <h2 id="set-about">${icon('info')}${t('About', 'حول التطبيق')}</h2>
+          <span class="badge badge-amber" dir="ltr">v2.0.0-suno-v6-calibrated</span>
+        </div>
+        <p class="muted">${t('Suno Assistant Manager v2.0 combines the Studio Blueprint & Prompt Architect (8 Quick Studio Cores, Beginner/Expert/Pro tiers, 3-proposal compiler, S1–S10 Settings Matrix, Guitars & Strings rigs) with 800 strictly scrubbed producer prompts.', 'يجمع Suno Assistant Manager v2.0 بين مهندس المخطط الاستوديوي المعاير (٨ أنوية سريعة، ٣ مستويات تفصيل، مولّد ٣ مقترحات، مصفوفة S1–S10، الجيتار والوتريات) و٨٠٠ أمر إنتاجي مُنقّى بالكامل.')}</p>
+        <div class="row">
+          <button class="btn btn-xs btn-ghost" id="set-reload-app" type="button">${icon('bolt')}${t('Reload latest web update', 'تحديث الصفحة لأحدث إصدار')}</button>
+        </div>
         <p class="faint small">${t('Independent tool — not affiliated with Suno, Inc.', 'أداة مستقلة — غير تابعة لشركة Suno.')}</p>
       </section>
     </div>
   </section>`;
 
   const q = (sel) => root.querySelector(sel);
+  q('#set-reload-app')?.addEventListener('click', () => {
+    const base = location.origin + location.pathname;
+    location.replace(`${base}?v=${Date.now()}${location.hash || '#/'}`);
+  });
   const setS = (fn) => update((x) => { x.settings = { ...x.settings }; fn(x.settings); }, 'settings');
 
   q('#set-lang').addEventListener('click', (e) => {

@@ -2,6 +2,7 @@ import { getState, deleteSong, duplicateSong, songProgress } from '../store.js';
 import { t, num, relTime } from '../i18n.js';
 import { esc, icon, confirmDialog, toast } from '../ui.js';
 import { openNewSongModal, getActiveSongs, songScores, scoreRing, label, LANGS, ROUTES, nextStepFor } from './shared.js';
+import { SETTINGS_MATRIX, ADAPTIVE_SPECTRAL_CLAUSES } from '../engine/taxonomy.js';
 
 export function render(root) {
   let query = '';
@@ -10,8 +11,8 @@ export function render(root) {
   root.innerHTML = `
   <section class="view">
     <header class="page-head">
-      <div><p class="eyebrow">${t('Projects', 'المشاريع')}</p><h1>${t('Songs', 'الأغاني')}</h1>
-        <p class="lede">${t('Every song keeps its Style Box, lyrics, settings, takes and pipeline progress together.', 'كل أغنية تحفظ صندوق الأسلوب والكلمات والإعدادات والنسخ وتقدم الخطوات معاً.')}</p></div>
+      <div><p class="eyebrow">${t('Projects', 'المشاريع')} · <span dir="ltr">v2.0 Calibrated</span></p><h1>${t('Songs', 'الأغاني')}</h1>
+        <p class="lede">${t('Every song keeps its calibrated Style Box, blueprint rig, lyrics, S1–S10 settings, takes and pipeline progress together.', 'كل أغنية تحفظ صندوق الأسلوب المعاير والمخطط والكلمات وإعدادات S1–S10 والنسخ وتقدم الخطوات معاً.')}</p></div>
       <div class="page-actions"><button class="btn btn-primary" id="songs-new" type="button">${icon('plus')}${t('New song', 'أغنية جديدة')}</button></div>
     </header>
     <div class="toolbar">
@@ -41,9 +42,18 @@ export function render(root) {
       const sc = songScores(s);
       const p = songProgress(s);
       const keep = s.versions.filter((v) => v.verdict === 'keep').length;
-      const flags = [s.voiceAttached && t('Voice', 'بصمة'), s.duet && t('Duet', 'ثنائي'), s.karaoke && '-1', s.instrumental && !s.karaoke && t('Instrumental', 'موسيقى')].filter(Boolean);
+      const mat = SETTINGS_MATRIX.find((x) => x.id === s.settings?.scenario);
+      const prof = ADAPTIVE_SPECTRAL_CLAUSES[s.blueprint?.mixProfile || 'A_WARM_ORGANIC']?.short || 'Profile A';
+      const flags = [
+        mat ? `${mat.code} · ${s.settings?.model || 'v6'}` : (s.settings?.model || 'v6'),
+        prof,
+        s.voiceAttached && t('Voice', 'بصمة'),
+        s.duet && t('Duet', 'ثنائي'),
+        s.karaoke && '-1',
+        s.instrumental && !s.karaoke && t('Instrumental', 'موسيقى'),
+      ].filter(Boolean);
       return `<article class="song-card card" data-id="${esc(s.id)}">
-        <a class="song-card-link" href="#/song/${esc(s.id)}" id="song-open-${esc(s.id)}" aria-label="${esc(s.title)}"></a>
+        <a class="song-card-link" href="#/song/${esc(s.id)}/style" id="song-open-${esc(s.id)}" aria-label="${esc(s.title)}"></a>
         <header class="row-between">
           <div class="song-card-title"><h3 dir="auto">${esc(s.title || t('Untitled', 'بلا عنوان'))}</h3>
             <p class="faint small">${esc(label(LANGS, s.language))} · ${esc(label(ROUTES, s.route))}</p></div>
@@ -64,7 +74,7 @@ export function render(root) {
         <footer>
           <div class="row-between small"><span class="next-step">${icon('arrow', 'flip-rtl')}${esc(nextStepFor(s))}</span><span class="faint">${num(p.done)}/10</span></div>
           <div class="progress"><i style="width:${p.pct}%"></i></div>
-          ${flags.length ? `<div class="chips">${flags.map((f) => `<span class="badge">${esc(f)}</span>`).join('')}</div>` : ''}
+          ${flags.length ? `<div class="chips">${flags.map((f, idx) => `<span class="badge ${idx === 1 ? 'badge-amber' : ''}" dir="ltr">${esc(f)}</span>`).join('')}</div>` : ''}
         </footer>
       </article>`;
     }).join('');

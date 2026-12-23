@@ -2,6 +2,7 @@ import { patchSong, songProgress } from '../../store.js';
 import { t, L, num } from '../../i18n.js';
 import { esc, icon } from '../../ui.js';
 import { PIPELINE } from '../../engine/knowledge.js';
+import { SETTINGS_MATRIX, ADAPTIVE_SPECTRAL_CLAUSES, inferSpectralProfile } from '../../engine/taxonomy.js';
 import { LANGS, ROUTES, MODES, songScores, detectPipeline, bindStyleFixes, scoreRing, renderFindings, counts } from '../shared.js';
 
 export function render(root, song, ctx) {
@@ -11,20 +12,28 @@ export function render(root, song, ctx) {
     const lCount = counts(sc.ly.findings);
     const auto = detectPipeline(song, sc);
     const prog = songProgress(song);
+    const mat = SETTINGS_MATRIX.find((x) => x.id === song.settings?.scenario) || SETTINGS_MATRIX[0];
+    const prof = ADAPTIVE_SPECTRAL_CLAUSES[inferSpectralProfile(song.blueprint, song.palette)] || ADAPTIVE_SPECTRAL_CLAUSES.profile_a_warm_acoustic;
     root.innerHTML = `
     <div class="overview-grid">
       <div class="stack">
         <section class="card" aria-labelledby="ov-health">
-          <div class="card-head"><h2 id="ov-health">${icon('shield')}${t('Pre-flight health', 'الفحص قبل التوليد')}</h2></div>
+          <div class="card-head">
+            <h2 id="ov-health">${icon('shield')}${t('Pre-flight health · v2.0 Calibrated', 'الفحص قبل التوليد · معاير v2.0')}</h2>
+            <div class="row">
+              <a class="badge badge-amber" href="#/song/${esc(song.id)}/settings" id="ov-go-matrix" dir="ltr">${esc(mat.code)} · ${esc(song.settings?.model || 'v6')}</a>
+              <a class="badge" href="#/song/${esc(song.id)}/style" id="ov-go-prof" dir="ltr">${esc(prof.short)}</a>
+            </div>
+          </div>
           <div class="health">
             <a class="health-item" href="#/song/${esc(song.id)}/style" id="ov-go-style">
               ${scoreRing(sc.style, false, t('style', 'أسلوب'))}
-              <div><strong>${t('Style Box', 'صندوق الأسلوب')}</strong>
-                <p class="faint small">${song.style ? `${num(song.style.length)} ${t('chars', 'حرف')} · ${num(sCount.error || 0)} ${t('errors', 'أخطاء')} · ${num(sCount.warn || 0)} ${t('warnings', 'تحذيرات')}` : t('Not written yet', 'لم يُكتب بعد')}</p></div>
+              <div><strong>${t('Blueprint & Style Box', 'المخطط وصندوق الأسلوب')}</strong>
+                <p class="faint small">${song.style ? `${num(song.style.length)} ${t('chars', 'حرف')} · ${num(sCount.error || 0)} ${t('errors', 'أخطاء')} · ${sc.st.metrics.forbiddenCount === 0 ? t('Rules: Clean', 'المحظورات: سليم') : `${num(sc.st.metrics.forbiddenCount)} ${t('forbidden', 'محظور')}`}` : t('Open Blueprint Architect', 'افتح مهندس المخطط')}</p></div>
             </a>
             ${song.instrumental ? '' : `<a class="health-item" href="#/song/${esc(song.id)}/lyrics" id="ov-go-lyrics">
               ${scoreRing(sc.lyrics, false, t('lyrics', 'كلمات'))}
-              <div><strong>${t('Lyrics', 'الكلمات')}</strong>
+              <div><strong>${t('Lyrics & Meta-Tags', 'الكلمات والوسوم')}</strong>
                 <p class="faint small">${song.lyrics ? `${num(sc.ly.metrics.words)} ${t('words', 'كلمة')} · ${num(lCount.error || 0)} ${t('errors', 'أخطاء')} · ${num(lCount.warn || 0)} ${t('warnings', 'تحذيرات')}` : t('Not written yet', 'لم تُكتب بعد')}</p></div>
             </a>`}
           </div>

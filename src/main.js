@@ -56,7 +56,7 @@ function shell(active) {
   const shortcut = isMac ? '⌘K' : 'Ctrl K';
   return `
   <aside class="sidebar" aria-label="${t('Main navigation', 'التنقل الرئيسي')}">
-    <a class="brand" href="#/" id="brand-link">${logo()}<span class="brand-text"><strong>Suno Assistant</strong><em>Manager</em></span></a>
+    <a class="brand" href="#/" id="brand-link">${logo()}<span class="brand-text"><strong>Suno Assistant</strong><em>Manager · v2.0</em></span></a>
     <button class="quick-jump-btn" id="quick-jump" type="button" aria-label="${t('Quick jump', 'انتقال سريع')}">
       ${icon('search')}<span>${t('Quick jump…', 'انتقال سريع…')}</span><kbd class="kbd">${shortcut}</kbd>
     </button>
@@ -69,7 +69,7 @@ function shell(active) {
     </div>
   </aside>
   <header class="mobilebar">
-    <a class="brand" href="#/" id="brand-link-m">${logo('lg-m')}<span class="brand-text"><strong>Suno Assistant</strong><em>Manager</em></span></a>
+    <a class="brand" href="#/" id="brand-link-m">${logo('lg-m')}<span class="brand-text"><strong>Suno Assistant</strong><em>Manager · v2.0</em></span></a>
     <div class="mobilebar-actions">
       <button class="mb-btn" id="quick-jump-m" type="button" aria-label="${t('Quick jump', 'انتقال سريع')}" title="${t('Quick jump', 'انتقال سريع')}">${icon('search')}</button>
       <button class="mb-btn" id="lang-toggle-m" type="button" aria-label="${t('Switch language', 'تغيير اللغة')}" title="${t('Switch language', 'تغيير اللغة')}">${icon('globe')}<span>${lang() === 'ar' ? 'EN' : 'ع'}</span></button>

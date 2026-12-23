@@ -404,4 +404,27 @@ test('calibrated v2.0 guardrails: banned street genres, standalone scales/maqam,
   assert.match(collapsed, /يا حبيبي تعال/);
   assert.match(collapsed, /روحي معاك/);
   assert.ok(!analyzeLyrics(collapsed, { mode: 'ballad' }).findings.some((f) => f.id === 'ar-stretch'));
+
+  // 1-click Desk Quick Studio Core song initializer across all 8 cores & 4 dialects
+  const { QUICK_STUDIO_CORES, buildQuickCoreSongInit } = await import('../src/engine/taxonomy.js');
+  const dialects = ['ar-eg', 'ar-kw', 'ar-kh', 'ar'];
+  for (let i = 0; i < QUICK_STUDIO_CORES.length; i += 1) {
+    const core = QUICK_STUDIO_CORES[i];
+    const lang = dialects[i % dialects.length];
+    const init = buildQuickCoreSongInit(core.id, lang);
+    assert.ok(init, `buildQuickCoreSongInit returned null for ${core.id}`);
+    const created = store.createSong(init);
+    assert.equal(created.settings.variety, 0);
+    assert.equal(created.settings.scenario, core.scenario);
+    const res = analyzeStyle(created.style, created.exclude, {
+      route: created.route,
+      voiceAttached: created.voiceAttached,
+      instrumental: created.instrumental,
+      karaoke: created.karaoke,
+      scenario: created.settings.scenario,
+    });
+    assert.equal(res.metrics.forbiddenCount, 0, `Quick Core ${core.id} init had forbidden terms`);
+    assert.ok(created.style.length >= 350 && created.style.length <= 650, `Quick Core ${core.id} length ${created.style.length} outside 350–650`);
+    assert.ok(res.score >= 92, `Quick Core ${core.id} scored ${res.score}`);
+  }
 });

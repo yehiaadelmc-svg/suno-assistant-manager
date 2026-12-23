@@ -984,3 +984,46 @@ export function compileBlueprintProposals(song = {}, rawBp = {}, rawPal = {}) {
     },
   ];
 }
+
+// Builds a complete newSong() initializer from any of the 8 Quick Studio Cores
+export function buildQuickCoreSongInit(coreId, language = 'ar-eg', overrides = {}) {
+  const core = QUICK_STUDIO_CORES.find((c) => c.id === coreId) || QUICK_STUDIO_CORES[0];
+  const isInst = Boolean(overrides.instrumental || overrides.karaoke);
+  const bp = {
+    ...DEFAULT_BLUEPRINT,
+    ...core.blueprint,
+    coreId: core.id,
+    mixProfile: core.mixProfile,
+    dialectCtx: dialectIdForLang(language, isInst),
+  };
+  const pal = { ...(core.palette || {}) };
+  const proposals = compileBlueprintProposals({ language, route: core.route, ...overrides }, bp, pal);
+  const first = proposals[0];
+  const sc = SETTINGS_MATRIX.find((x) => x.id === core.scenario) || SETTINGS_MATRIX[0];
+  const mid = (r, fb) => (r ? Math.round((r[0] + r[1]) / 2) : fb);
+  return {
+    title: overrides.title || core.label.en.split('+')[0].trim(),
+    language,
+    route: first.route,
+    style: first.style,
+    exclude: first.exclude,
+    palette: pal,
+    blueprint: bp,
+    settings: {
+      scenario: core.scenario,
+      goal: 'final',
+      family: core.model === 'v6-wild' ? 'raw' : 'polished',
+      minutes: 3.5,
+      divergent: false,
+      model: core.model,
+      variety: 0,
+      maxMode: true,
+      styleInf: mid(sc.styleBand, 82),
+      weirdness: mid(sc.weirdBand, 22),
+      audioInf: mid(sc.audioBand, null),
+      duration: '3:45',
+    },
+    pipeline: { style: true },
+    ...overrides,
+  };
+}

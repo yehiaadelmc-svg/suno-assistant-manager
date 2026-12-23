@@ -4,8 +4,9 @@
 import { getState, update } from '../store.js';
 import { t, L, lang, setLang } from '../i18n.js';
 import { esc, icon } from '../ui.js';
-import { openNewSongModal, getActiveSongs } from './shared.js';
+import { openNewSongModal, launchQuickCoreSong, getActiveSongs } from './shared.js';
 import { GENRE_PRESETS, LIBRARY_SONIC_FILTERS } from '../engine/palettes.js';
+import { QUICK_STUDIO_CORES, ADAPTIVE_SPECTRAL_CLAUSES } from '../engine/taxonomy.js';
 
 function ensureDialog() {
   let dlg = document.getElementById('cmd-modal');
@@ -29,9 +30,9 @@ function buildItems() {
     id: 'act-new',
     group: t('Actions', 'إجراءات سريعة'),
     icon: 'plus',
-    title: t('New song (choose Genre, Guitar & Strings)', 'أغنية جديدة (اختر النوع والجيتار والوتريات)'),
-    sub: t('Start a project with a ready Suno v6 sonic blueprint', 'ابدأ مشروعاً بقالب صوتي جاهز لـ Suno v6'),
-    search: 'new song create genre guitar strings اغنية جديدة جيتار وتريات',
+    title: t('New song (Quick Studio Core, Genre, Guitar & Strings)', 'أغنية جديدة (نواة سريعة، نوع، جيتار ووتريات)'),
+    sub: t('Start a project with the v2.0 Calibrated Studio Blueprint Architect', 'ابدأ مشروعاً بمهندس المخطط المعاير v2.0'),
+    search: 'new song create blueprint architect core genre guitar strings اغنية جديدة جيتار وتريات',
     run: () => openNewSongModal(),
   });
   items.push({
@@ -52,9 +53,9 @@ function buildItems() {
     const songTitle = curSong.title || t('Current song', 'الأغنية الحالية');
     [
       ['overview', 'overview', 'Overview', 'نظرة عامة'],
-      ['style', 'sliders', 'Style Box · Genre, Guitars & Strings', 'صندوق الأسلوب · النوع والجيتار والوتريات'],
-      ['lyrics', 'lyrics', 'Lyrics & Meta-Tags', 'الكلمات والوسوم'],
-      ['settings', 'compass', 'Settings Advisor', 'مستشار الإعدادات'],
+      ['style', 'bolt', 'Studio Blueprint Architect · v2.0 Style Box', 'مهندس المخطط الاستوديوي · صندوق الأسلوب v2.0'],
+      ['lyrics', 'lyrics', 'Lyrics, 11 Structures & Meta-Tags', 'الكلمات والهياكل الـ١١ والوسوم'],
+      ['settings', 'compass', 'Calibrated S1–S10 Settings Matrix', 'مصفوفة الإعدادات المعايرة S1–S10'],
       ['takes', 'takes', 'Takes & Diagnosis', 'النسخ والتشخيص'],
       ['pack', 'pack', 'Paste Pack', 'حزمة اللصق'],
     ].forEach(([tab, ic, en, ar]) => {
@@ -64,7 +65,7 @@ function buildItems() {
         icon: ic,
         title: t(en, ar),
         sub: songTitle,
-        search: `${en} ${ar} ${songTitle} guitar strings style lyrics`,
+        search: `${en} ${ar} ${songTitle} blueprint matrix s1 s10 guitar strings style lyrics`,
         run: () => { location.hash = `#/song/${curSong.id}/${tab}`; },
       });
     });
@@ -81,6 +82,20 @@ function buildItems() {
       sub: s.style ? s.style.slice(0, 72) + (s.style.length > 72 ? '…' : '') : t('Open song workspace', 'افتح مساحة عمل الأغنية'),
       search: `${title} ${s.style || ''} song اغنية`,
       run: () => { location.hash = `#/song/${s.id}/style`; },
+    });
+  });
+
+  // 8 Quick Studio Cores (v2.0 Calibrated)
+  QUICK_STUDIO_CORES.forEach((c) => {
+    const prof = ADAPTIVE_SPECTRAL_CLAUSES[c.mixProfile]?.short || 'Profile A';
+    items.push({
+      id: `core-${c.id}`,
+      group: t('Quick Studio Cores (v2.0 Calibrated)', 'أنوية الاستوديو السريعة (معايرة v2.0)'),
+      icon: 'bolt',
+      title: L(c.label),
+      sub: `${c.model} · ${prof} · Excludes: ${c.exclude}`,
+      search: `quick core blueprint ${c.label.en} ${c.label.ar} ${c.model} ${c.exclude}`,
+      run: () => launchQuickCoreSong(c.id, songs[0]?.language || 'ar-eg'),
     });
   });
 
